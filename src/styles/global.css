@@ -272,3 +272,22 @@ p{margin:0 0 1em}
 .site-footer :focus-visible{outline-color:var(--dgold)}
 .footer-logo{background:var(--secondary)}
 .footer-bar{border-top-color:rgba(245,192,74,.3);color:rgba(246,234,210,.8);opacity:1}
+
+/* ================= Admin: confirmation modal and toast ================= */
+.btn-danger{background:var(--danger);color:#fff}.btn-danger:hover{background:#b91c1c}
+.modal-backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(30,18,8,.65);overflow-y:auto}
+.modal-box{width:100%;max-width:560px;background:#fff;border-radius:var(--radius);border:3px solid var(--brand-700);box-shadow:var(--shadow);padding:28px;margin:auto}
+.modal-title{margin:0 0 12px;font-size:1.7rem;line-height:1.25;color:var(--brand-900)}
+.modal-question{font-size:1.25rem;font-weight:700;line-height:1.4;margin:0 0 18px}
+.modal-facts{margin:0 0 18px;border:2px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
+.modal-fact{display:flex;justify-content:space-between;gap:16px;padding:12px 16px;font-size:1.15rem;border-bottom:1px solid var(--border)}
+.modal-fact:last-child{border-bottom:0}
+.modal-fact dt{color:var(--ink-soft)}.modal-fact dd{margin:0;font-weight:700;text-align:right}
+.modal-fact-strong{background:var(--accent-100);font-size:1.3rem}
+.modal-note{font-size:1.1rem;margin:0 0 18px;color:var(--ink-soft)}
+.modal-actions{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px}
+.modal-btn{flex:1 1 200px;min-height:56px;font-size:1.1rem;white-space:normal;text-align:center}
+.toast{position:fixed;top:16px;right:16px;z-index:1100;max-width:min(440px,calc(100vw - 32px));display:flex;gap:12px;align-items:flex-start;padding:16px 18px;border-radius:var(--radius-sm);border:2px solid;font-size:1.05rem;font-weight:600;box-shadow:var(--shadow)}
+.toast-ok{background:var(--ok-bg);border-color:#86d3b5;color:var(--ok)}
+.toast-error{background:#fff1f0;border-color:#e0a09a;color:#991b1b}
+.toast-x{margin-left:auto;background:none;border:0;font-size:1.6rem;line-height:1;cursor:pointer;color:inherit;padding:0 4px}
