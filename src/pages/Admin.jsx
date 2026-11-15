@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom';
 import { useAsync, useDocumentTitle } from '../hooks';
 import { adminApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatPrice } from '../data/products';
-import { EmptyState, Loading, Notice, Section } from '../components/ui';
+import { ConfirmModal, EmptyState, Loading, Notice, Section, Toast } from '../components/ui';
 
 const STATUS_LABEL = {
   pending_payment: 'Awaiting payment',
@@ -182,36 +182,72 @@ export function AdminOrders() {
     );
 }
 
+// What the confirmation box says for each status change.
+const STATUS_CONFIRM = {
+    packed: { title: 'Confirm Order Status Update', word: 'PACKED' },
+    shipped: { title: 'Confirm Shipment', word: 'SHIPPED' },
+    delivered: { title: 'Confirm Delivery', word: 'DELIVERED' },
+};
+
 export function AdminOrderDetail() {
     const { id } = useParams();
     const [tick, setTick] = useState(0);
     const [busy, setBusy] = useState(false);
-    const [msg, setMsg] = useState(null);
+    const [to, setTo] = useState(null); // the status the admin is being asked to confirm
+    const lock = useRef(false); // blocks a second click before React has re-rendered
+    const [toast, setToast] = useState(null);
     const { data: o, error } = useAsync(() => adminApi.order(id), [id, tick]);
+    const closeToast = useCallback(() => setToast(null), []);
+    const closeModal = useCallback(() => { if (!lock.current) setTo(null); }, []);
 
     if (error) return <Notice kind="error">{error.message}</Notice>;
     if (!o) return <Loading />;
 
-    const move = async (status) => {
-        if (status === 'cancelled' && !window.confirm('Cancel this order? The bags go back into stock. If the customer has paid, refund them from the Razorpay dashboard.')) return;
-        setBusy(true); setMsg(null);
-        try { await adminApi.setStatus(id, status); setTick((t) => t + 1); }
-        catch (e) { setMsg(e.message); }
-        finally { setBusy(false); }
+    // Called only when the admin presses the confirm button in the pop-up.
+    const confirm = async () => {
+        if (lock.current) return;
+        lock.current = true; setBusy(true);
+        try {
+            await adminApi.setStatus(id, to);
+            setToast({ kind: 'ok', text: to === 'cancelled' ? `Order #${o.id} has been cancelled.` : `Order #${o.id} is now ${STATUS_LABEL[to]}.` });
+        } catch (e) {
+            setToast({ kind: 'error', text: `Status was not changed. ${e.message}` });
+        } finally {
+            lock.current = false; setBusy(false); setTo(null);
+            setTick((t) => t + 1); // reload so the screen shows what is really saved
+        }
     };
+
+    const cancel = to === 'cancelled';
+    const c = STATUS_CONFIRM[to];
 
     return (
         <>
+            <Toast toast={toast} onClose={closeToast} />
+            {to && (
+                <ConfirmModal
+                    open
+                    title={cancel ? 'Cancel This Order?' : c.title}
+                    question={cancel ? 'Are you sure you want to CANCEL this order?' : `Are you sure you want to mark this order as ${c.word}?`}
+                    rows={[['Order ID', `#${o.id}`], ['Customer', o.customer], ['Current Status', STATUS_LABEL[o.status]], ['New Status', STATUS_LABEL[to], true]]}
+                    note={cancel ? 'The bags go back into stock. If the customer has paid, refund them from the Razorpay dashboard.' : undefined}
+                    cancelLabel={cancel ? 'No, Keep Order' : 'Cancel'}
+                    confirmLabel={cancel ? 'Yes, Cancel Order' : 'Confirm & Update'}
+                    danger={cancel}
+                    busy={busy}
+                    onCancel={closeModal}
+                    onConfirm={confirm}
+                />
+            )}
             <p><Link to="/admin/orders">← All orders</Link></p>
             <h2>Order #{o.id} · {STATUS_LABEL[o.status]}</h2>
             <p className="muted">Placed {when(o.created_at)}{o.paid_at ? ` · Paid ${when(o.paid_at)}` : ''}</p>
 
             <div className="admin-actions">
                 {NEXT[o.status].map((s) => (
-                    <button key={s} className={`btn ${s === 'cancelled' ? 'btn-outline' : 'btn-primary'}`} disabled={busy} onClick={() => move(s)}>{ACTION[s]}</button>
+                    <button key={s} className={`btn ${s === 'cancelled' ? 'btn-outline' : 'btn-primary'}`} disabled={busy} onClick={() => setTo(s)}>{ACTION[s]}</button>
                 ))}
             </div>
-            {msg && <Notice kind="error">{msg}</Notice>}
 
             <div className="grid-2">
                 <div className="card">
