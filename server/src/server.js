@@ -9,6 +9,12 @@ import orderRoutes from './routes/orders.js';
 import adminRoutes from './routes/admin.js';
 import masterRoutes from './routes/master.js';
 import catalogRoutes from './routes/catalog.js';
+import stateRoutes from './routes/states.js';
+import courierRoutes from './routes/couriers.js';
+import deliveryRoutes from './routes/deliveries.js';
+import deliveryRateRoutes from './routes/deliveryRates.js';
+import couponRoutes from './routes/coupons.js';
+import quoteRoutes from './routes/quote.js';
 import { careersPublic, careersAdmin } from './routes/careers.js';
 
 const app = express();
@@ -22,9 +28,15 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/quote', quoteRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin/master', masterRoutes);
 app.use('/api/admin/catalog', catalogRoutes);
+app.use('/api/admin/states', stateRoutes);
+app.use('/api/admin/couriers', courierRoutes);
+app.use('/api/admin/deliveries', deliveryRoutes);
+app.use('/api/admin/delivery-rates', deliveryRateRoutes);
+app.use('/api/admin/coupons', couponRoutes);
 app.use('/api/careers', careersPublic);
 app.use('/api/admin/careers', careersAdmin);
 

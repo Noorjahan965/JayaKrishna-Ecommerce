@@ -111,6 +111,8 @@ export const ordersApi = {
     http(`/api/orders/${id}/verify`, { method: "POST", body: payload }),
   mockPay: (id) => http(`/api/orders/${id}/mock-pay`, { method: "POST" }),
   mine: () => http("/api/orders"),
+  states: () => http("/api/orders/states"),
+  quote: (body) => http("/api/quote", { method: "POST", body }),
 };
 
 /* ---------------- Forms (contact, dealer enquiry, supplier registration, career) ---------------- */
@@ -164,6 +166,40 @@ export const adminApi = {
       : http("/api/admin/master/categories", { method: "POST", body }),
   deleteCategory: (id) =>
     http(`/api/admin/master/categories/${id}`, { method: "DELETE" }),
+  states: () => http("/api/admin/states"),
+  saveState: (id, body) =>
+    id
+      ? http(`/api/admin/states/${id}`, { method: "PATCH", body })
+      : http("/api/admin/states", { method: "POST", body }),
+  deleteState: (id) => http(`/api/admin/states/${id}`, { method: "DELETE" }),
+  couriers: () => http("/api/admin/couriers"),
+  saveCourier: (id, body) =>
+    id
+      ? http(`/api/admin/couriers/${id}`, { method: "PATCH", body })
+      : http("/api/admin/couriers", { method: "POST", body }),
+  deleteCourier: (id) =>
+    http(`/api/admin/couriers/${id}`, { method: "DELETE" }),
+  deliveries: () => http("/api/admin/deliveries"),
+  saveDelivery: (id, body) =>
+    id
+      ? http(`/api/admin/deliveries/${id}`, { method: "PATCH", body })
+      : http("/api/admin/deliveries", { method: "POST", body }),
+  deleteDelivery: (id) =>
+    http(`/api/admin/deliveries/${id}`, { method: "DELETE" }),
+  deliveryRates: () => http("/api/admin/delivery-rates"),
+  saveDeliveryRate: (id, body) =>
+    id
+      ? http(`/api/admin/delivery-rates/${id}`, { method: "PATCH", body })
+      : http("/api/admin/delivery-rates", { method: "POST", body }),
+  deleteDeliveryRate: (id) =>
+    http(`/api/admin/delivery-rates/${id}`, { method: "DELETE" }),
+  coupons: () => http("/api/admin/coupons"),
+  saveCoupon: (id, body) =>
+    id
+      ? http(`/api/admin/coupons/${id}`, { method: "PATCH", body })
+      : http("/api/admin/coupons", { method: "POST", body }),
+  deleteCoupon: (id) =>
+    http(`/api/admin/coupons/${id}`, { method: "DELETE" }),
   catalogOptions: () => 
 	http("/api/admin/catalog/options"),
   catalogProducts: () => 
