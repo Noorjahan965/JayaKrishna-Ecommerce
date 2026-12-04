@@ -4,6 +4,7 @@ import Razorpay from "razorpay";
 import { z } from "zod";
 import { pool } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
+import { computeQuote, QuoteError } from "../pricing.js";
 
 // Mock payments are for development only. The server refuses to start with them in production.
 const MOCK = process.env.PAYMENT_MODE === "mock";
@@ -41,11 +42,11 @@ const orderSchema = z.object({
     line1: z.string().trim().min(3).max(200),
     line2: z.string().trim().max(200).optional(),
     city: z.string().trim().min(2).max(100),
-    state: z.string().trim().min(2).max(100),
-    pincode: z
-      .string()
-      .trim(),
+    pincode: z.string().trim(),
   }),
+  stateId: z.number().int().positive(),
+  couponCode: z.string().trim().max(30).optional(),
+  rateId: z.number().int().positive(),
   paymentMethod: z.enum(["online", "cod"]).default("online"),
 });
 
@@ -104,7 +105,7 @@ async function placeCod(orderId) {
 
 // Emails the company when an order is placed.
 // It never throws: a failed email must not fail the customer's order.
-async function notifyCompany(orderId, address, items, totalPaise) {
+async function notifyCompany(orderId, address, items, totals) {
   const { BREVO_API_KEY, MAIL_FROM, ORDER_NOTIFY_EMAIL } = process.env;
   if (!BREVO_API_KEY || !MAIL_FROM || !ORDER_NOTIFY_EMAIL) {
     console.warn("Order email skipped: email settings are missing");
@@ -119,7 +120,12 @@ async function notifyCompany(orderId, address, items, totalPaise) {
       "",
       itemLines,
       "",
-      `Total: Rs ${totalPaise / 100}`,
+      `Items: Rs ${totals.subtotalPaise / 100}`,
+      totals.discountPaise
+        ? `Discount (${totals.couponCode}): -Rs ${totals.discountPaise / 100}`
+        : "Discount: none",
+      `Delivery (${totals.delivery}): Rs ${totals.shippingPaise / 100}`,
+      `Total: Rs ${totals.totalPaise / 100}`,
       "",
       "Deliver to:",
       address.name,
@@ -150,73 +156,79 @@ async function notifyCompany(orderId, address, items, totalPaise) {
   }
 }
 
-// Create an order (and a Razorpay order unless in mock mode). Prices come from the database only.
-  router.post("/", async (req, res, next) => {
+// The states a customer can choose at checkout.
+router.get("/states", async (_req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      "SELECT id, code, name FROM states ORDER BY name",
+    );
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Create an order (and a Razorpay order unless in mock mode).
+// Prices, discount and delivery charge all come from the database only.
+router.post("/", async (req, res, next) => {
   const parsed = orderSchema.safeParse(req.body);
   if (!parsed.success)
     return res
       .status(400)
       .json({ error: "Please check your cart and delivery details" });
-  const { lines, address, paymentMethod } = parsed.data;
-
-  const merged = new Map(); // combine duplicate lines
-  for (const l of lines) {
-    const key = `${l.slug}:${l.size}`;
-    merged.set(key, { ...l, qty: (merged.get(key)?.qty || 0) + l.qty });
-  }
+  const { lines, address, stateId, couponCode, rateId, paymentMethod } =
+    parsed.data;
 
   const conn = await pool.getConnection();
   try {
-    const items = [];
-    for (const l of merged.values()) {
-      const [rows] = await conn.query(
-        `SELECT k.id AS pack_id, k.sku, k.price, k.stock, p.name
-         FROM product_packs k JOIN products p ON p.id = k.product_id
-         WHERE p.slug = ? AND k.size_kg = ? AND p.is_active = 1 AND k.is_active = 1`,
-        [l.slug, l.size],
-      );
-      const r = rows[0];
-      if (!r)
-        return res
-          .status(400)
-          .json({ error: "An item in your cart is no longer available" });
-      if (r.price == null)
-        return res
-          .status(400)
-          .json({
-            error: `${r.name} ${l.size} kg cannot be ordered online yet`,
-          });
-      if (r.stock < l.qty)
-        return res
-          .status(409)
-          .json({ error: `Only ${r.stock} left of ${r.name} ${l.size} kg` });
-      items.push({
-        ...r,
-        size: l.size,
-        qty: l.qty,
-        unitPaise: Math.round(r.price * 100),
-      });
+    let q;
+    try {
+      q = await computeQuote(conn, { lines, stateId, couponCode, rateId });
+    } catch (err) {
+      if (err instanceof QuoteError)
+        return res.status(err.status).json({ error: err.message });
+      throw err;
     }
+    if (!q.serviceable)
+      return res
+        .status(400)
+        .json({ error: "Sorry, we do not deliver to this state yet" });
+    if (!q.selected)
+      return res
+        .status(400)
+        .json({ error: "Please choose a delivery option" });
+    if (couponCode && q.couponError)
+      return res.status(400).json({ error: q.couponError });
 
-    // Work in paise (whole numbers) so rupee amounts never pick up rounding errors.
-    const subtotalPaise = items.reduce((n, i) => n + i.unitPaise * i.qty, 0);
-    const totalPaise = subtotalPaise; // shipping and tax get added once the client confirms the rules
+    // All money is in paise (whole numbers) so rupee amounts never pick up rounding errors.
+    const { items, subtotalPaise, discountPaise, shippingPaise, totalPaise } = q;
+    const fullAddress = { ...address, state: q.state.name };
 
     await conn.beginTransaction();
     const [o] = await conn.query(
-      `INSERT INTO orders (user_id, payment_method, subtotal, total, ship_name, ship_phone, ship_line1, ship_line2, ship_city, ship_state, ship_pincode)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO orders (user_id, payment_method, subtotal, discount, shipping_fee, total,
+         coupon_code, state_id, delivery_id, courier_id, delivery_type, weight_kg,
+         ship_name, ship_phone, ship_line1, ship_line2, ship_city, ship_state, ship_pincode)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
         paymentMethod,
         subtotalPaise / 100,
+        discountPaise / 100,
+        shippingPaise / 100,
         totalPaise / 100,
+        q.coupon ? q.coupon.code : null,
+        q.state.id,
+        q.selected.deliveryId,
+        q.selected.courierId,
+        q.selected.deliveryType,
+        q.weightKg,
         address.name,
         address.phone,
         address.line1,
         address.line2 || null,
         address.city,
-        address.state,
+        q.state.name,
         address.pincode,
       ],
     );
@@ -240,7 +252,14 @@ async function notifyCompany(orderId, address, items, totalPaise) {
 
     if (paymentMethod === "cod") {
       await placeCod(o.insertId);
-      await notifyCompany(o.insertId, address, items, totalPaise);
+      await notifyCompany(o.insertId, fullAddress, items, {
+        subtotalPaise,
+        discountPaise,
+        shippingPaise,
+        totalPaise,
+        couponCode: q.coupon ? q.coupon.code : "",
+        delivery: `${q.selected.courierName}, ${q.selected.deliveryType}, ${q.weightKg} kg`,
+      });
       return res
         .status(201)
         .json({ mode: "cod", orderId: o.insertId, amount: totalPaise, currency: "INR" });

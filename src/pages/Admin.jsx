@@ -44,6 +44,11 @@ export function AdminLayout() {
                         <NavLink to="/admin/products">Products &amp; Stock</NavLink>
                         <NavLink to="/admin/customers">Customers</NavLink>
                         <NavLink to="/admin/careers">Careers</NavLink>
+                        <NavLink to="/admin/states">States</NavLink>
+                        <NavLink to="/admin/couriers">Couriers</NavLink>
+                        <NavLink to="/admin/deliveries">Delivery</NavLink>
+                        <NavLink to="/admin/delivery-rates">Delivery Mapping</NavLink>
+                        <NavLink to="/admin/coupons">Special Coupons</NavLink>
                     </nav>
                 </aside>
                 <main className="admin-main"><Outlet /></main>

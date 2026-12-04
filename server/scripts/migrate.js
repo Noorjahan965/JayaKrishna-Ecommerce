@@ -125,5 +125,86 @@ if (!(await columnExists("orders", "payment_method"))) {
     "ALTER TABLE orders ADD COLUMN payment_method VARCHAR(10) NOT NULL DEFAULT 'online'",
   );
 }
+
+/* ---- States master ---- */
+await pool.query(`CREATE TABLE IF NOT EXISTS states (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(10) NOT NULL UNIQUE,
+  name VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
+/* ---- Couriers master ---- */
+await pool.query(`CREATE TABLE IF NOT EXISTS couriers (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(20) NOT NULL UNIQUE,
+  name VARCHAR(150) NOT NULL,
+  address VARCHAR(300) NOT NULL,
+  state_id INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_couriers_state FOREIGN KEY (state_id) REFERENCES states(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
+/* ---- Delivery master ---- */
+await pool.query(`CREATE TABLE IF NOT EXISTS deliveries (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(20) NOT NULL UNIQUE,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  state_id INT UNSIGNED NOT NULL,
+  delivery_type ENUM('Air','Road') NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_deliveries_state FOREIGN KEY (state_id) REFERENCES states(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
+/* ---- Delivery and courier mapping (rates) ---- */
+await pool.query(`CREATE TABLE IF NOT EXISTS delivery_courier_rates (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  delivery_id INT UNSIGNED NOT NULL,
+  courier_id INT UNSIGNED NOT NULL,
+  state_id INT UNSIGNED NOT NULL,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  rate_per_kg DECIMAL(10,2) NOT NULL,
+  min_rate DECIMAL(10,2) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_rate_lookup (delivery_id, courier_id, state_id, start_date, end_date),
+  CONSTRAINT fk_rates_delivery FOREIGN KEY (delivery_id) REFERENCES deliveries(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_rates_courier FOREIGN KEY (courier_id) REFERENCES couriers(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_rates_state FOREIGN KEY (state_id) REFERENCES states(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
+/* ---- Special coupons master ---- */
+await pool.query(`CREATE TABLE IF NOT EXISTS special_coupons (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(30) NOT NULL UNIQUE,
+  product_id INT UNSIGNED NOT NULL,
+  state_id INT UNSIGNED NOT NULL,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  discount_type ENUM('percent','fixed') NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_coupons_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_coupons_state FOREIGN KEY (state_id) REFERENCES states(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
+/* ---- Order totals: discount, delivery and state ---- */
+const orderColumns = [
+  ["shipping_fee", "DECIMAL(10,2) NOT NULL DEFAULT 0"],
+  ["discount", "DECIMAL(10,2) NOT NULL DEFAULT 0"],
+  ["coupon_code", "VARCHAR(30) NULL"],
+  ["state_id", "INT UNSIGNED NULL"],
+  ["delivery_id", "INT UNSIGNED NULL"],
+  ["courier_id", "INT UNSIGNED NULL"],
+  ["delivery_type", "VARCHAR(10) NULL"],
+  ["weight_kg", "INT UNSIGNED NULL"],
+];
+for (const [name, def] of orderColumns) {
+  if (!(await columnExists("orders", name))) {
+    await pool.query(`ALTER TABLE orders ADD COLUMN ${name} ${def}`);
+  }
+}
+
 console.log("Migration finished");
 await pool.end();
