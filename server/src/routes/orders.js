@@ -4,7 +4,7 @@ import Razorpay from "razorpay";
 import { z } from "zod";
 import { pool } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
-import { computeQuote, QuoteError } from "../pricing.js";
+import { computeQuote, QuoteError, sizeText } from "../pricing.js";
 
 // Mock payments are for development only. The server refuses to start with them in production.
 const MOCK = process.env.PAYMENT_MODE === "mock";
@@ -27,7 +27,7 @@ const orderSchema = z.object({
     .array(
       z.object({
         slug: z.string().max(120),
-        size: z.number().int().positive(),
+        size: z.number().positive().max(1000),
         qty: z.number().int().min(1).max(1000),
       }),
     )
@@ -113,7 +113,7 @@ async function notifyCompany(orderId, address, items, totals) {
   }
   try {
     const itemLines = items
-      .map((i) => `- ${i.name} ${i.size} kg x ${i.qty} = Rs ${(i.unitPaise * i.qty) / 100}`)
+      .map((i) => `- ${i.name} ${sizeText(i.size)} x ${i.qty} = Rs ${(i.unitPaise * i.qty) / 100}`)
       .join("\n");
     const text = [
       `New order #${orderId} (Cash on Delivery)`,
@@ -258,7 +258,7 @@ router.post("/", async (req, res, next) => {
         shippingPaise,
         totalPaise,
         couponCode: q.coupon ? q.coupon.code : "",
-        delivery: `${q.selected.courierName}, ${q.selected.deliveryType}, ${q.weightKg} kg`,
+        delivery: `${q.selected.courierName}, ${q.selected.deliveryType}, ${sizeText(q.weightKg)}`,
       });
       return res
         .status(201)

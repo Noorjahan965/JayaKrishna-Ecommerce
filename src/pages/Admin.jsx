@@ -3,7 +3,7 @@ import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom';
 import { useAsync, useDocumentTitle } from '../hooks';
 import { adminApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { formatPrice } from '../data/products';
+import { formatPrice, formatSize } from '../data/products';
 import { ConfirmModal, EmptyState, Loading, Notice, Section, Toast } from '../components/ui';
 
 const STATUS_LABEL = {
@@ -102,7 +102,7 @@ export function AdminDashboard() {
                     {data.lowStock.length === 0 ? (
                         <p className="muted">All packs are well stocked.</p>
                     ) : (
-                        <ul>{data.lowStock.map((r) => <li key={r.id}>{r.name} · {r.size_kg} kg: <strong>{r.stock}</strong> left</li>)}</ul>
+                        <ul>{data.lowStock.map((r) => <li key={r.id}>{r.name} · {formatSize(r.size_kg)}: <strong>{r.stock}</strong> left</li>)}</ul>
                     )}
                     <p><Link to="/admin/products">Manage products &amp; stock →</Link></p>
                 </div>
@@ -276,7 +276,7 @@ export function AdminOrderDetail() {
                     <thead><tr><th>Item</th><th>Pack</th><th>Price</th><th>Qty</th><th>Total</th></tr></thead>
                     <tbody>
                         {o.items.map((i, n) => (
-                            <tr key={n}><td>{i.product_name}</td><td>{i.size_kg} kg</td><td>{formatPrice(i.unit_price)}</td><td>{i.qty}</td><td>{formatPrice(i.line_total)}</td></tr>
+                            <tr key={n}><td>{i.product_name}</td><td>{formatSize(i.size_kg)}</td><td>{formatPrice(i.unit_price)}</td><td>{i.qty}</td><td>{formatPrice(i.line_total)}</td></tr>
                         ))}
                     </tbody>
                 </table>

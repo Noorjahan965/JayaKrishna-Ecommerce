@@ -4,7 +4,7 @@ import { useAsync, useDocumentTitle } from '../hooks';
 import { productsApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { formatPrice } from '../data/products';
+import { formatPrice, formatSize } from '../data/products';
 import { Loading, Notice, PageHero, Section, SpecTable } from '../components/ui';
 import ProductCard from '../components/ProductCard';
 import BagArt from '../components/BagArt';
@@ -68,7 +68,7 @@ export function ProductDetail() {
 							{product.packs.map((p) => (
 								<label key={p.size} className={`pack ${p.size === size ? 'on' : ''}`}>
 									<input type="radio" name="pack" checked={p.size === size} onChange={() => setSize(p.size)} />
-									{p.size} kg
+									{formatSize(p.size)}
 								</label>
 							))}
 						</fieldset>

@@ -5,7 +5,7 @@ import { productsApi, formsApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { company } from '../data/site';
-import { formatPrice } from '../data/products';
+import { formatPrice, formatSize } from '../data/products';
 import { EmptyState, Loading, Notice, PageHero, Section } from '../components/ui';
 
 export default function Cart() {
@@ -40,7 +40,7 @@ export default function Cart() {
 	const emailOrder = () =>
 		formsApi.submit('order', 'Order enquiry', {
 			Customer: `${user.name} <${user.email}>`,
-			Items: rows.map((r) => `${r.product?.name} ${r.size} kg × ${r.qty}`).join('; '),
+			Items: rows.map((r) => `${r.product?.name} ${formatSize(r.size)} × ${r.qty}`).join('; '),
 		});
 
 	return (
@@ -56,7 +56,7 @@ export default function Cart() {
 								<li key={r.slug + r.size}>
 									<div>
 										<strong>{r.product?.name || r.slug}</strong>
-										<span className="muted"> · {r.size} kg pack</span>
+										<span className="muted"> · {formatSize(r.size)}</span>
 										<div className="small muted">{r.pack?.price != null ? formatPrice(r.pack.price) : 'Price on request'}</div>
 										<button type="button" onClick={() => remove(r.slug, r.size)} style={{ background: 'none', border: 0, padding: 0, marginTop: 4, color: '#b3261e', cursor: 'pointer', textDecoration: 'underline' }}>Remove</button>
 									</div>

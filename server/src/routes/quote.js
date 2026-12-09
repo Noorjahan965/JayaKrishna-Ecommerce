@@ -12,7 +12,7 @@ const quoteSchema = z.object({
     .array(
       z.object({
         slug: z.string().max(120),
-        size: z.number().int().positive(),
+        size: z.number().positive().max(1000),
         qty: z.number().int().min(1).max(1000),
       }),
     )

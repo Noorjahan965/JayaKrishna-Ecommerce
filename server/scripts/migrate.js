@@ -206,5 +206,22 @@ for (const [name, def] of orderColumns) {
   }
 }
 
+/* ---- Pack sizes as decimals, so 500 g and 250 g can be stored (0.5 and 0.25 kg) ---- */
+const sizeColumns = [
+  ["product_packs", "size_kg", "DECIMAL(8,3) NOT NULL"],
+  ["order_items", "size_kg", "DECIMAL(8,3) NOT NULL"],
+  ["orders", "weight_kg", "DECIMAL(10,3) NULL"],
+];
+for (const [table, column, def] of sizeColumns) {
+  const [[c]] = await pool.query(
+    `SELECT DATA_TYPE AS t FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [table, column],
+  );
+  if (c && c.t !== "decimal") {
+    await pool.query(`ALTER TABLE ${table} MODIFY COLUMN ${column} ${def}`);
+  }
+}
+
 console.log("Migration finished");
 await pool.end();
