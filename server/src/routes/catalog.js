@@ -11,6 +11,17 @@ const slugify = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replac
 const skuCode = (slug) => slug.replace(/[^a-z0-9]/g, '').slice(0, 10).toUpperCase();
 const money = (n) => (typeof n === 'number' ? Math.round(n * 100) / 100 : null);
 
+// Pack size as whole grams. Accepts { size, unit: 'g' | 'kg' } or the older { size_kg }.
+const toGrams = (p) => {
+  const raw = p.size !== undefined
+    ? (p.unit === 'g' ? p.size : p.size * 1000)
+    : p.size_kg !== undefined ? p.size_kg * 1000 : NaN;
+  const g = Math.round(raw);
+  if (!Number.isFinite(raw) || Math.abs(raw - g) > 1e-6 || g < 1 || g > 1000000) return null;
+  return g;
+};
+const sizeKg = (g) => (g / 1000).toFixed(3); // what the database stores
+const sizeLabel = (g) => (g % 1000 === 0 ? `${g / 1000}KG` : `${g}G`); // used in the SKU
 // Column names come from the validated schemas below, never from raw request keys.
 async function patch(table, id, data) {
   const keys = Object.keys(data).filter((k) => data[k] !== undefined);
@@ -23,7 +34,9 @@ async function patch(table, id, data) {
 }
 
 const packNew = z.object({
-  size_kg: z.number().int().min(1).max(1000),
+  size: z.number().positive().max(1000000).optional(),
+  unit: z.enum(['g', 'kg']).optional(),
+  size_kg: z.number().positive().max(1000).optional(), // older screens send this
   price: z.number().min(0).max(1000000).nullable().optional(),
   stock: z.number().int().min(0).max(1000000).optional(),
 });
@@ -59,19 +72,37 @@ router.get('/options', async (_req, res, next) => {
 router.get('/products', async (_req, res, next) => {
   try {
     const [products] = await pool.query(
-      `SELECT id, slug, name, brand, brand_id, category_id, facility, tagline, description, image, uses, specs, is_active
-       FROM products ORDER BY id`
+      'SELECT id, slug, name, brand_id, category_id, facility, tagline, description, image, uses, specs, is_active FROM products ORDER BY id'
     );
     const [packs] = await pool.query(
-      'SELECT id, product_id, size_kg, sku, price, stock, is_active FROM product_packs ORDER BY size_kg'
+      'SELECT id, product_id, size_kg, sku, price, stock, is_active FROM product_packs ORDER BY product_id, size_kg'
     );
-    res.json(products.map((p) => ({
-      ...p,
-      uses: p.uses || [],
-      specs: p.specs || [],
-      packs: packs.filter((k) => k.product_id === p.id),
-    })));
+    res.json(products.map((p) => ({ ...p, packs: packs.filter((k) => k.product_id === p.id) })));
   } catch (err) { next(err); }
+});
+
+/* Add a pack size to an existing product. */
+router.post('/products/:id/packs', async (req, res, next) => {
+  try {
+    const parsed = packNew.safeParse(req.body);
+    const id = parseInt(req.params.id, 10);
+    if (!parsed.success || !id) return bad(res);
+    const p = parsed.data;
+
+    const grams = toGrams(p);
+    if (grams === null) return bad(res, 'Enter a pack size like 500 g or 25 kg');
+    const [[product]] = await pool.query('SELECT slug FROM products WHERE id = ?', [id]);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+    const [[first]] = await pool.query('SELECT sku FROM product_packs WHERE product_id = ? LIMIT 1', [id]);
+    const code = first ? first.sku.split('-')[0] : skuCode(product.slug);
+
+    await pool.query(
+      'INSERT INTO product_packs (product_id, size_kg, sku, price, stock) VALUES (?, ?, ?, ?, ?)',
+      [id, sizeKg(grams), `${code}-${sizeLabel(grams)}`, money(p.price), p.stock ?? 0]
+    );
+    res.status(201).json({ ok: true });
+  } catch (err) {
+   next(err); }
 });
 
 /* Create a product with its first pack sizes. */
@@ -80,7 +111,8 @@ router.post('/products', async (req, res, next) => {
   if (!parsed.success) return bad(res);
   const d = parsed.data;
 
-  const sizes = d.packs.map((p) => p.size_kg);
+  const sizes = d.packs.map(toGrams);
+  if (sizes.some((g) => g === null)) return bad(res, 'Enter pack sizes like 500 g or 25 kg');
   if (new Set(sizes).size !== sizes.length) return bad(res, 'Each pack size can only appear once');
   const slug = slugify(d.name);
   if (!slug) return bad(res, 'Please use English letters in the product name');
@@ -106,7 +138,7 @@ router.post('/products', async (req, res, next) => {
     for (const p of d.packs) {
       await conn.query(
         'INSERT INTO product_packs (product_id, size_kg, sku, price, stock) VALUES (?, ?, ?, ?, ?)',
-        [r.insertId, p.size_kg, `${code}-${p.size_kg}KG`, money(p.price), p.stock ?? 0]
+        [r.insertId, sizeKg(toGrams(p)), `${code}-${sizeLabel(toGrams(p))}`, money(p.price), p.stock ?? 0]
       );
     }
     await conn.commit();
@@ -161,7 +193,7 @@ router.post('/products/:id/packs', async (req, res, next) => {
 
     await pool.query(
       'INSERT INTO product_packs (product_id, size_kg, sku, price, stock) VALUES (?, ?, ?, ?, ?)',
-      [id, p.size_kg, `${code}-${p.size_kg}KG`, money(p.price), p.stock ?? 0]
+      [id, sizeKg(grams), `${code}-${sizeLabel(grams)}`, money(p.price), p.stock ?? 0]
     );
     res.status(201).json({ ok: true });
   } catch (err) {

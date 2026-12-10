@@ -58,6 +58,12 @@ export const products = [
   },
 ];
 
+// A size stored in kg, written for people: 0.5 becomes "500 g", 25 becomes "25 kg".
+export const formatSize = (kg) => {
+  const g = Math.round(Number(kg) * 1000);
+  return g < 1000 ? `${g} g` : `${g / 1000} kg`;
+};
+
 export const formatPrice = (p) =>
   p == null
     ? null

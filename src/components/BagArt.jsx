@@ -1,5 +1,4 @@
-// Pack illustration: shows the product photo when `image` is given,
-// otherwise falls back to the SVG drawing below.
+import { formatSize } from '../data/products';
 const THEMES = {
 	Kili: { body: '#B90E0A', panel: '#F5F0E6', ink: '#6e0806', band: '#F5F0E6' },
 };
@@ -21,7 +20,7 @@ export default function BagArt({ brand = 'Kili', size, className, image, alt = '
 }
 	const t = THEMES[brand] || THEMES.Kili;
 	return (
-		<svg className={className} viewBox="0 0 240 300" role="img" aria-label={`${brand} Brand Maida ${size ? size + ' kg ' : ''}pack`}>
+		<svg className={className} viewBox="0 0 240 300" role="img" aria-label={`${brand} Brand Maida ${size ? formatSize(size) + ' ' : ''}pack`}>
 			<defs>
 				<linearGradient id={`g-${brand}`} x1="0" x2="1">
 					<stop offset="0" stopColor="#000" stopOpacity=".14" />
@@ -42,7 +41,7 @@ export default function BagArt({ brand = 'Kili', size, className, image, alt = '
 			{size && (
 				<>
 					<circle cx="188" cy="236" r="22" fill={t.band} />
-					<text x="188" y="241" textAnchor="middle" fontSize="15" fontWeight="800" fill={t.ink}>{size}kg</text>
+					<text x="188" y="241" textAnchor="middle" fontSize="15" fontWeight="800" fill={t.ink}>{formatSize(size)}</text>
 				</>
 			)}
 		</svg>

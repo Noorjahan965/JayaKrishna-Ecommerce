@@ -22,24 +22,34 @@ const couponCreate = z.object({
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9_-]{3,30}$/),
-  product_id: z.number().int().positive(),
+  product_id: z.number().int().positive().nullable().optional(),
+  size_kg: z.number().positive().max(1000).nullable().optional(),
   state_id: z.number().int().positive(),
   start_date: dateField,
   end_date: dateField,
   discount_type: z.enum(["percent", "fixed"]),
   amount: z.number().gt(0).max(1000000),
-});
+}).transform((d) => ({
+  ...d,
+  product_id: d.product_id ?? null,
+  // a size only makes sense together with a product
+  size_kg: d.product_id ? (d.size_kg ?? null) : null,
+}));
 
-const SELECT = `SELECT k.id, k.code, k.product_id, k.state_id, k.discount_type, k.amount,
+const SELECT = `SELECT k.id, k.code, k.product_id, k.size_kg, k.state_id, k.discount_type, k.amount,
   DATE_FORMAT(k.start_date, '%Y-%m-%d') AS start_date,
   DATE_FORMAT(k.end_date, '%Y-%m-%d') AS end_date,
   p.name AS product_name,
   s.code AS state_code, s.name AS state_name
   FROM special_coupons k
-  JOIN products p ON p.id = k.product_id
+  LEFT JOIN products p ON p.id = k.product_id
   JOIN states s ON s.id = k.state_id`;
 
-const tidy = (r) => ({ ...r, amount: Number(r.amount) });
+const tidy = (r) => ({
+  ...r,
+  amount: Number(r.amount),
+  size_kg: r.size_kg == null ? null : Number(r.size_kg),
+});
 
 // Rules that need more than the field types. Returns an error text or null.
 function rules(d) {
@@ -74,9 +84,9 @@ router.post("/", async (req, res, next) => {
     if (problem) return res.status(400).json({ error: problem });
     const [r] = await pool.query(
       `INSERT INTO special_coupons
-       (code, product_id, state_id, start_date, end_date, discount_type, amount)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [d.code, d.product_id, d.state_id, d.start_date, d.end_date, d.discount_type, d.amount],
+      (code, product_id, size_kg, state_id, start_date, end_date, discount_type, amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [d.code, d.product_id, d.size_kg, d.state_id, d.start_date, d.end_date, d.discount_type, d.amount],
     );
     res.status(201).json({ id: r.insertId });
   } catch (err) {
@@ -98,6 +108,7 @@ router.patch("/:id", async (req, res, next) => {
     const merged = {
       code: old.code,
       product_id: old.product_id,
+      size_kg: old.size_kg,
       state_id: old.state_id,
       start_date: old.start_date,
       end_date: old.end_date,
@@ -112,10 +123,10 @@ router.patch("/:id", async (req, res, next) => {
     if (problem) return res.status(400).json({ error: problem });
     await pool.query(
       `UPDATE special_coupons
-       SET code = ?, product_id = ?, state_id = ?, start_date = ?, end_date = ?,
-           discount_type = ?, amount = ?
+      SET code = ?, product_id = ?, size_kg = ?, state_id = ?, start_date = ?, end_date = ?,
+      discount_type = ?, amount = ?
        WHERE id = ?`,
-      [d.code, d.product_id, d.state_id, d.start_date, d.end_date, d.discount_type, d.amount, id],
+      [d.code, d.product_id, d.size_kg, d.state_id, d.start_date, d.end_date, d.discount_type, d.amount, id],
     );
     res.json({ ok: true });
   } catch (err) {

@@ -161,8 +161,12 @@ router.get("/orders/:id", async (req, res, next) => {
     const id = parseInt(req.params.id, 10);
     if (!id) return bad(res);
     const [rows] = await pool.query(
-      `SELECT o.*, u.name AS customer, u.email, u.phone AS customer_phone
-       FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?`,
+      `SELECT o.*, u.name AS customer, u.email, u.phone AS customer_phone,
+      c.name AS courier_name
+       FROM orders o
+       JOIN users u ON u.id = o.user_id
+       LEFT JOIN couriers c ON c.id = o.courier_id
+       WHERE o.id = ?`,
       [id],
     );
     if (!rows.length) return res.status(404).json({ error: "Order not found" });

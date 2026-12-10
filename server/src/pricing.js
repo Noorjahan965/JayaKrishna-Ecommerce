@@ -11,6 +11,12 @@ export class QuoteError extends Error {
 export const todayIST = () =>
   new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
+// A size in kg written for people: 0.5 becomes "500 g", 25 becomes "25 kg".
+export const sizeText = (kg) => {
+  const g = Math.round(Number(kg) * 1000);
+  return g < 1000 ? `${g} g` : `${g / 1000} kg`;
+};
+
 // Works out items, discount and delivery options. All money is in paise (whole numbers).
 // `db` can be the pool or a connection.
 export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
@@ -27,10 +33,10 @@ export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
   const items = [];
   for (const l of merged.values()) {
     const [rows] = await db.query(
-      `SELECT k.id AS pack_id, k.sku, k.price, k.stock, p.id AS product_id, p.name
+      `SELECT k.id AS pack_id, k.size_kg, k.sku, k.price, k.stock, p.id AS product_id, p.name
        FROM product_packs k JOIN products p ON p.id = k.product_id
-       WHERE p.slug = ? AND k.size_kg = ? AND p.is_active = 1 AND k.is_active = 1`,
-      [l.slug, l.size],
+       WHERE p.slug = ? AND ROUND(k.size_kg * 1000) = ? AND p.is_active = 1 AND k.is_active = 1`,
+      [l.slug, Math.round(l.size * 1000)],
     );
     const r = rows[0];
     if (!r)
@@ -38,20 +44,28 @@ export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
     if (r.price == null)
       throw new QuoteError(
         400,
-        `${r.name} ${l.size} kg cannot be ordered online yet`,
+        `${r.name} ${sizeText(l.size)} cannot be ordered online yet`,
       );
     if (r.stock < l.qty)
-      throw new QuoteError(409, `Only ${r.stock} left of ${r.name} ${l.size} kg`);
+      throw new QuoteError(
+        409,
+        `Only ${r.stock} left of ${r.name} ${sizeText(l.size)}`,
+      );
     items.push({
       ...r,
-      size: l.size,
+      size: Number(r.size_kg),
       qty: l.qty,
       unitPaise: Math.round(Number(r.price) * 100),
     });
   }
 
   const subtotalPaise = items.reduce((n, i) => n + i.unitPaise * i.qty, 0);
-  const weightKg = items.reduce((n, i) => n + i.size * i.qty, 0);
+  // Weight is added up in whole grams, so sizes like 250 g never pick up rounding errors.
+  const weightG = items.reduce(
+    (n, i) => n + Math.round(i.size * 1000) * i.qty,
+    0,
+  );
+  const weightKg = weightG / 1000;
 
   const [[state]] = await db.query(
     "SELECT id, code, name FROM states WHERE id = ?",
@@ -66,15 +80,21 @@ export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
   const code = (couponCode || "").trim().toUpperCase();
   if (code) {
     const [[k]] = await db.query(
-      `SELECT id, code, product_id, discount_type, amount FROM special_coupons
+      `SELECT id, code, product_id, size_kg, discount_type, amount FROM special_coupons
        WHERE code = ? AND state_id = ? AND ? BETWEEN start_date AND end_date`,
       [code, state.id, today],
     );
     if (!k) {
       couponError = "This coupon is not valid for your state or today's date";
     } else {
+    // No product = all products. No size = all sizes of that product.
       const eligiblePaise = items
-        .filter((i) => i.product_id === k.product_id)
+        .filter(
+          (i) =>
+            (k.product_id == null || i.product_id === k.product_id) &&
+            (k.size_kg == null ||
+              Math.round(i.size * 1000) === Math.round(Number(k.size_kg) * 1000)),
+        )
         .reduce((n, i) => n + i.unitPaise * i.qty, 0);
       if (!eligiblePaise) {
         couponError = "This coupon does not apply to any item in your cart";
@@ -110,10 +130,10 @@ export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
     deliveryType: r.delivery_type,
     courierCode: r.courier_code,
     courierName: r.courier_name,
-    // The larger of the minimum rate and (weight x rate per kg).
+    // The larger of the minimum rate and (weight x rate per kg), worked out in grams and paise.
     chargePaise: Math.max(
       Math.round(Number(r.min_rate) * 100),
-      Math.round(weightKg * Number(r.rate_per_kg) * 100),
+      Math.round((weightG * Math.round(Number(r.rate_per_kg) * 100)) / 1000),
     ),
   }));
 

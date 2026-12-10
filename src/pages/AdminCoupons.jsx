@@ -2,11 +2,14 @@ import { useState } from "react";
 import { useAsync, useDocumentTitle } from "../hooks";
 import { adminApi } from "../services/api";
 import { EmptyState, Loading, Notice } from "../components/ui";
+import { formatSize } from "../data/products";
 
 function CouponForm({ row, products, states, onSaved, onCancel }) {
   const [f, setF] = useState({
     code: row?.code || "",
+    scope: row && row.product_id == null ? "all" : "product",
     product_id: row?.product_id ?? "",
+    size_kg: row?.size_kg != null ? String(row.size_kg) : "",
     state_id: row?.state_id ?? "",
     discount_type: row?.discount_type || "percent",
     amount: row?.amount ?? "",
@@ -16,10 +19,12 @@ function CouponForm({ row, products, states, onSaved, onCancel }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const chosen = products.find((p) => p.id === Number(f.product_id));
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!f.product_id) return setErr("Choose a product");
+    if (f.scope === "product" && !f.product_id)
+      return setErr("Choose a product");
     if (!f.state_id) return setErr("Choose a state");
     if (f.end_date < f.start_date)
       return setErr("End date cannot be before the start date");
@@ -33,7 +38,9 @@ function CouponForm({ row, products, states, onSaved, onCancel }) {
     try {
       await adminApi.saveCoupon(row?.id, {
         code: f.code,
-        product_id: Number(f.product_id),
+        product_id: f.scope === "all" ? null : Number(f.product_id),
+        size_kg:
+          f.scope === "all" || f.size_kg === "" ? null : Number(f.size_kg),
         state_id: Number(f.state_id),
         discount_type: f.discount_type,
         amount,
@@ -64,6 +71,33 @@ function CouponForm({ row, products, states, onSaved, onCancel }) {
           />
         </label>
       </div>
+      <div
+        className="admin-field"
+        style={{ display: "flex", gap: 24, alignItems: "center" }}
+      >
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <input
+            type="radio"
+            name="scope"
+            style={{ width: "auto", margin: 0 }}
+            checked={f.scope === "all"}
+            onChange={() =>
+              setF({ ...f, scope: "all", product_id: "", size_kg: "" })
+            }
+          />
+          All products
+        </label>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <input
+            type="radio"
+            name="scope"
+            style={{ width: "auto", margin: 0 }}
+            checked={f.scope === "product"}
+            onChange={() => setF({ ...f, scope: "product" })}
+          />
+          Specific product
+        </label>
+      </div>
       <div className="grid-2">
         <div className="admin-field">
           <label>
@@ -72,7 +106,10 @@ function CouponForm({ row, products, states, onSaved, onCancel }) {
               className="admin-input wide"
               required
               value={f.product_id}
-              onChange={set("product_id")}
+              onChange={(e) =>
+                setF({ ...f, product_id: e.target.value, size_kg: "" })
+              }
+              disabled={f.scope === "all"}
             >
               <option value="">Choose a product</option>
               {products.map((p) => (
@@ -83,6 +120,26 @@ function CouponForm({ row, products, states, onSaved, onCancel }) {
             </select>
           </label>
         </div>
+        <div className="admin-field">
+          <label>
+            Pack size
+            <select
+              className="admin-input wide"
+              value={f.size_kg}
+              onChange={set("size_kg")}
+              disabled={f.scope === "all" || !chosen}
+            >
+              <option value="">All sizes</option>
+              {(chosen?.packs || []).map((k) => (
+                <option key={k.id} value={String(Number(k.size_kg))}>
+                  {formatSize(k.size_kg)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+      <div className="grid-2">
         <div className="admin-field">
           <label>
             State *
@@ -249,7 +306,10 @@ export function AdminCoupons() {
                   <td>
                     <strong>{r.code}</strong>
                   </td>
-                  <td>{r.product_name}</td>
+                  <td>
+                    {r.product_name || "All products"}
+                    {r.size_kg != null && ` · ${formatSize(r.size_kg)}`}
+                  </td>                  
                   <td>{r.state_name}</td>
                   <td>
                     {r.discount_type === "percent"

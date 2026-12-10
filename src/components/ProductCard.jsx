@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import BagArt from './BagArt';
 import { ShopLink } from './ui';
-import { formatPrice } from '../data/products';
+import { formatPrice, formatSize } from '../data/products';
 
 export default function ProductCard({ product }) {
 	const priced = product.packs.filter((p) => p.price != null);
@@ -16,7 +16,7 @@ export default function ProductCard({ product }) {
 				<h3><ShopLink to={`/shop/${product.slug}`}>{product.name}</ShopLink></h3>
 				<p className="muted">{product.description}</p>
 				<p className="chips">
-					{product.packs.map((p) => <span key={p.size} className="chip">{p.size} kg</span>)}
+					{product.packs.map((p) => <span key={p.size} className="chip">{formatSize(p.size)}</span>)}
 				</p>
 				<p className="price-line">
 					{from != null ? <>From <strong>{formatPrice(from)}</strong> / kg</> : <span className="muted">Sign in to view price</span>}

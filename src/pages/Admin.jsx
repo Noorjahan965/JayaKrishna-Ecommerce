@@ -3,7 +3,7 @@ import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom';
 import { useAsync, useDocumentTitle } from '../hooks';
 import { adminApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { formatPrice } from '../data/products';
+import { formatPrice, formatSize } from '../data/products';
 import { ConfirmModal, EmptyState, Loading, Notice, Section, Toast } from '../components/ui';
 
 const STATUS_LABEL = {
@@ -102,7 +102,7 @@ export function AdminDashboard() {
                     {data.lowStock.length === 0 ? (
                         <p className="muted">All packs are well stocked.</p>
                     ) : (
-                        <ul>{data.lowStock.map((r) => <li key={r.id}>{r.name} · {r.size_kg} kg: <strong>{r.stock}</strong> left</li>)}</ul>
+                        <ul>{data.lowStock.map((r) => <li key={r.id}>{r.name} · {formatSize(r.size_kg)}: <strong>{r.stock}</strong> left</li>)}</ul>
                     )}
                     <p><Link to="/admin/products">Manage products &amp; stock →</Link></p>
                 </div>
@@ -225,6 +225,9 @@ export function AdminOrderDetail() {
 
     const cancel = to === 'cancelled';
     const c = STATUS_CONFIRM[to];
+    const itemsTotal = o.items.reduce((n, i) => n + Number(i.line_total), 0);
+    const discount = Number(o.discount || 0);
+    const shipping = Number(o.shipping_fee || 0);
 
     return (
         <>
@@ -276,12 +279,31 @@ export function AdminOrderDetail() {
                     <thead><tr><th>Item</th><th>Pack</th><th>Price</th><th>Qty</th><th>Total</th></tr></thead>
                     <tbody>
                         {o.items.map((i, n) => (
-                            <tr key={n}><td>{i.product_name}</td><td>{i.size_kg} kg</td><td>{formatPrice(i.unit_price)}</td><td>{i.qty}</td><td>{formatPrice(i.line_total)}</td></tr>
+                            <tr key={n}><td>{i.product_name}</td><td>{formatSize(i.size_kg)}</td><td>{formatPrice(i.unit_price)}</td><td>{i.qty}</td><td>{formatPrice(i.line_total)}</td></tr>
                         ))}
                     </tbody>
                 </table>
             </div>
-            <p className="price-big">Total {formatPrice(o.total)}</p>
+            <div className="card" style={{ marginTop: 24, maxWidth: 480 }}>
+                <h3>Payment summary</h3>
+                <table className="spec-table">
+                    <tbody>
+                        <tr><td>Items total</td><td>{formatPrice(itemsTotal)}</td></tr>
+                        {discount > 0 && (
+                            <tr><td>Discount{o.coupon_code ? ` (coupon ${o.coupon_code})` : ''}</td><td>− {formatPrice(discount)}</td></tr>
+                        )}
+                        <tr><td>Delivery charge</td><td>{formatPrice(shipping)}</td></tr>
+                        <tr><td><strong>Order total</strong></td><td><strong>{formatPrice(o.total)}</strong></td></tr>
+                    </tbody>
+                </table>
+                {(o.courier_name || o.delivery_type) && (
+                    <p className="small muted" style={{ marginTop: 12 }}>
+                        Delivery: {[o.courier_name, o.delivery_type].filter(Boolean).join(' · ')}
+                        {o.weight_kg != null && ` · Weight ${formatSize(o.weight_kg)}`}
+                    </p>
+                )}
+                {o.payment_method === 'cod' && <p className="small muted">Payment: Cash on Delivery</p>}
+            </div>            
             {o.razorpay_payment_id && <p className="small muted">Payment reference: {o.razorpay_payment_id}</p>}
         </>
     );
@@ -308,7 +330,7 @@ function PackRow({ pack }) {
 
     return (
         <tr>
-            <td>{pack.size_kg} kg</td>
+            <td>{formatSize(pack.size_kg)}</td>
             <td>{pack.sku}</td>
             <td><input className="admin-input" type="number" min="0" step="0.01" value={price} placeholder="Not set" onChange={(e) => { setPrice(e.target.value); setState(''); }} aria-label={`Price for ${pack.sku}`} /></td>
             <td><input className="admin-input" type="number" min="0" step="1" value={stock} onChange={(e) => { setStock(e.target.value); setState(''); }} aria-label={`Stock for ${pack.sku}`} /></td>

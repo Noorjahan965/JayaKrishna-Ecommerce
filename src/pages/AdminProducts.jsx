@@ -2,6 +2,26 @@ import { useState } from "react";
 import { useAsync, useDocumentTitle } from "../hooks";
 import { adminApi } from "../services/api";
 import { EmptyState, Loading, Notice } from "../components/ui";
+import { formatSize } from "../data/products";
+
+// A size is fine if it is a whole number of grams between 1 g and 1000 kg.
+const isValidSize = (size, unit) => {
+  const g = unit === "g" ? size : size * 1000;
+  return (
+    Number.isFinite(g) &&
+    g >= 1 &&
+    g <= 1000000 &&
+    Math.abs(g - Math.round(g)) < 1e-6
+  );
+};
+// Reads text like "500 g", "250g" or "5" (no unit means kg). Returns { size, unit } or null.
+const parseSize = (s) => {
+  const m = /^(\d+(?:\.\d+)?)\s*(g|kg)?$/i.exec(s.trim());
+  if (!m) return null;
+  const size = Number(m[1]);
+  const unit = (m[2] || "kg").toLowerCase();
+  return isValidSize(size, unit) ? { size, unit } : null;
+};
 
 const parseUses = (text) =>
   text
@@ -202,7 +222,7 @@ function PackRow({ pack, onChanged }) {
     }
   };
   const del = async () => {
-    if (!window.confirm(`Delete the ${pack.size_kg} kg pack?`)) return;
+    if (!window.confirm(`Delete the ${formatSize(pack.size_kg)} pack?`)) return;
     try {
       await adminApi.deletePack(pack.id);
       onChanged();
@@ -213,7 +233,7 @@ function PackRow({ pack, onChanged }) {
 
   return (
     <tr>
-      <td className="nowrap">{pack.size_kg} kg</td>
+      <td className="nowrap">{formatSize(pack.size_kg)}</td>
       <td className="nowrap">{pack.sku}</td>
       <td>
         <input
@@ -286,6 +306,7 @@ function ProductEditor({ product, options, onChanged }) {
   });
   const [state, setState] = useState("");
   const [newSize, setNewSize] = useState("");
+  const [newUnit, setNewUnit] = useState("kg");
   const [packMsg, setPackMsg] = useState(null);
 
   const save = async () => {
@@ -301,11 +322,11 @@ function ProductEditor({ product, options, onChanged }) {
   };
   const addPack = async () => {
     const size = Number(newSize);
-    if (!Number.isInteger(size) || size < 1)
-      return setPackMsg("Enter the pack size in whole kg");
+    if (!isValidSize(size, newUnit))
+      return setPackMsg("Enter a size like 500 g or 25 kg (grams must be whole numbers)");
     setPackMsg(null);
     try {
-      await adminApi.addPack(product.id, { size_kg: size });
+      await adminApi.addPack(product.id, { size, unit: newUnit });
       setNewSize("");
       onChanged();
     } catch (e) {
@@ -362,12 +383,23 @@ function ProductEditor({ product, options, onChanged }) {
         <input
           className="admin-input"
           type="number"
-          min="1"
-          placeholder="New size (kg)"
+          min="0"
+          step="any"
+          placeholder="New size"
           value={newSize}
           onChange={(e) => setNewSize(e.target.value)}
-          aria-label="New pack size in kg"
+          aria-label="New pack size"
         />
+        <select
+          className="admin-input"
+          value={newUnit}
+          onChange={(e) => setNewUnit(e.target.value)}
+          aria-label="Unit"
+          style={{ maxWidth: 90 }}
+        >
+          <option value="kg">kg</option>
+          <option value="g">g</option>
+        </select>
         <button className="btn btn-outline btn-sm" onClick={addPack}>
           + Add pack size
         </button>
@@ -393,7 +425,7 @@ function NewProduct({ options, onCreated, onCancel }) {
     specsText: "",
     is_active: true,
   });
-  const [sizes, setSizes] = useState("1, 5, 10, 25, 50");
+  const [sizes, setSizes] = useState("1 kg, 5 kg, 10 kg, 25 kg, 50 kg");
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -405,18 +437,18 @@ function NewProduct({ options, onCreated, onCancel }) {
       ...new Set(
         sizes
           .split(",")
-          .map((s) => Number(s.trim()))
+          .map((s) => s.trim())
           .filter(Boolean),
       ),
     ];
-    if (!list.length || list.some((n) => !Number.isInteger(n) || n < 1))
-      return setErr("Enter pack sizes in whole kg, separated by commas");
+    if (!list.length || list.some((s) => !parseSize(s)))
+      return setErr("Enter pack sizes like 250 g, 500 g, 1 kg, separated by commas");
     setBusy(true);
     setErr(null);
     try {
       await adminApi.createProduct({
         ...r.body,
-        packs: list.map((size_kg) => ({ size_kg, stock: 0 })),
+        packs: list.map((s) => ({ ...parseSize(s), stock: 0 })),
       });
       onCreated();
     } catch (ex) {
@@ -435,7 +467,7 @@ function NewProduct({ options, onCreated, onCancel }) {
       <ProductFields f={f} setF={setF} options={options} showActive={false} />
       <div className="admin-field">
         <label>
-          Pack sizes in kg (separate with commas)
+          Pack sizes (separate with commas, for example 250 g, 500 g, 1 kg, 5 kg)
           <input
             className="admin-input wide"
             value={sizes}
