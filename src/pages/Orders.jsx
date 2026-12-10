@@ -2,7 +2,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { useAsync, useDocumentTitle } from '../hooks';
 import { ordersApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { formatPrice } from '../data/products';
+import { formatPrice, formatSize } from '../data/products';
 import { EmptyState, Loading, Notice, PageHero, Section } from '../components/ui';
 
 const STATUS = {
@@ -54,11 +54,26 @@ export default function Orders() {
                             <Progress status={o.status} />
                             <ul>
                                 {o.items.map((i, n) => (
-                                    <li key={n}>{i.product_name} · {i.size_kg} kg × {i.qty}: {formatPrice(i.line_total)}</li>
+                                    <li key={n}>{i.product_name} · {formatSize(i.size_kg)} × {i.qty}: {formatPrice(i.line_total)}</li>
                                 ))}
                             </ul>
-                            <p><strong>Total {formatPrice(o.total)}</strong></p>
-                        </div>
+                            <table className="spec-table" style={{ maxWidth: 420 }}>
+                                <tbody>
+                                    <tr><td>Items total</td><td>{formatPrice(o.items.reduce((n, i) => n + Number(i.line_total), 0))}</td></tr>
+                                    {Number(o.discount) > 0 && (
+                                        <tr><td>Discount{o.coupon_code ? ` (${o.coupon_code})` : ''}</td><td>− {formatPrice(o.discount)}</td></tr>
+                                    )}
+                                    <tr><td>Delivery charge</td><td>{formatPrice(o.shipping_fee || 0)}</td></tr>
+                                    <tr><td><strong>Total</strong></td><td><strong>{formatPrice(o.total)}</strong></td></tr>
+                                </tbody>
+                            </table>
+                            {(o.courier_name || o.delivery_type) && (
+                                <p className="small muted" style={{ marginTop: 8 }}>
+                                    Delivery: {[o.courier_name, o.delivery_type].filter(Boolean).join(' · ')}
+                                    {o.weight_kg != null && ` · ${formatSize(o.weight_kg)}`}
+                                </p>
+                            )}
+                            {o.payment_method === 'cod' && <p className="small muted">Payment: Cash on Delivery</p>}                        </div>
                     ))
                 )}
             </Section>

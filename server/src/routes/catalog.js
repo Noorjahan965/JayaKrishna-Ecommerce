@@ -69,6 +69,19 @@ router.get('/options', async (_req, res, next) => {
 });
 
 /* Every product (including hidden ones) with its packs. */
+router.get('/products', async (_req, res, next) => {
+  try {
+    const [products] = await pool.query(
+      'SELECT id, slug, name, brand_id, category_id, facility, tagline, description, image, uses, specs, is_active FROM products ORDER BY id'
+    );
+    const [packs] = await pool.query(
+      'SELECT id, product_id, size_kg, sku, price, stock, is_active FROM product_packs ORDER BY product_id, size_kg'
+    );
+    res.json(products.map((p) => ({ ...p, packs: packs.filter((k) => k.product_id === p.id) })));
+  } catch (err) { next(err); }
+});
+
+/* Add a pack size to an existing product. */
 router.post('/products/:id/packs', async (req, res, next) => {
   try {
     const parsed = packNew.safeParse(req.body);

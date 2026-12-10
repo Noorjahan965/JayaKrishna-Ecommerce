@@ -363,7 +363,12 @@ router.post("/:id/verify", async (req, res, next) => {
 router.get("/", async (req, res, next) => {
   try {
     const [orders] = await pool.query(
-      "SELECT id, status, total, created_at, paid_at FROM orders WHERE user_id = ? ORDER BY id DESC",
+      `SELECT o.id, o.status, o.total, o.created_at, o.paid_at,
+              o.discount, o.shipping_fee, o.coupon_code, o.delivery_type, o.weight_kg,
+              o.payment_method, c.name AS courier_name
+       FROM orders o
+       LEFT JOIN couriers c ON c.id = o.courier_id
+       WHERE o.user_id = ? ORDER BY o.id DESC`,
       [req.user.id],
     );
     if (!orders.length) return res.json([]);

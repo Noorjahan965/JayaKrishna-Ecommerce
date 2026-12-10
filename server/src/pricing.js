@@ -80,15 +80,21 @@ export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
   const code = (couponCode || "").trim().toUpperCase();
   if (code) {
     const [[k]] = await db.query(
-      `SELECT id, code, product_id, discount_type, amount FROM special_coupons
+      `SELECT id, code, product_id, size_kg, discount_type, amount FROM special_coupons
        WHERE code = ? AND state_id = ? AND ? BETWEEN start_date AND end_date`,
       [code, state.id, today],
     );
     if (!k) {
       couponError = "This coupon is not valid for your state or today's date";
     } else {
+    // No product = all products. No size = all sizes of that product.
       const eligiblePaise = items
-        .filter((i) => i.product_id === k.product_id)
+        .filter(
+          (i) =>
+            (k.product_id == null || i.product_id === k.product_id) &&
+            (k.size_kg == null ||
+              Math.round(i.size * 1000) === Math.round(Number(k.size_kg) * 1000)),
+        )
         .reduce((n, i) => n + i.unitPaise * i.qty, 0);
       if (!eligiblePaise) {
         couponError = "This coupon does not apply to any item in your cart";

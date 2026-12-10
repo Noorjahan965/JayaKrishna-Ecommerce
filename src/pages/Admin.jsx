@@ -225,6 +225,9 @@ export function AdminOrderDetail() {
 
     const cancel = to === 'cancelled';
     const c = STATUS_CONFIRM[to];
+    const itemsTotal = o.items.reduce((n, i) => n + Number(i.line_total), 0);
+    const discount = Number(o.discount || 0);
+    const shipping = Number(o.shipping_fee || 0);
 
     return (
         <>
@@ -281,7 +284,26 @@ export function AdminOrderDetail() {
                     </tbody>
                 </table>
             </div>
-            <p className="price-big">Total {formatPrice(o.total)}</p>
+            <div className="card" style={{ marginTop: 24, maxWidth: 480 }}>
+                <h3>Payment summary</h3>
+                <table className="spec-table">
+                    <tbody>
+                        <tr><td>Items total</td><td>{formatPrice(itemsTotal)}</td></tr>
+                        {discount > 0 && (
+                            <tr><td>Discount{o.coupon_code ? ` (coupon ${o.coupon_code})` : ''}</td><td>− {formatPrice(discount)}</td></tr>
+                        )}
+                        <tr><td>Delivery charge</td><td>{formatPrice(shipping)}</td></tr>
+                        <tr><td><strong>Order total</strong></td><td><strong>{formatPrice(o.total)}</strong></td></tr>
+                    </tbody>
+                </table>
+                {(o.courier_name || o.delivery_type) && (
+                    <p className="small muted" style={{ marginTop: 12 }}>
+                        Delivery: {[o.courier_name, o.delivery_type].filter(Boolean).join(' · ')}
+                        {o.weight_kg != null && ` · Weight ${formatSize(o.weight_kg)}`}
+                    </p>
+                )}
+                {o.payment_method === 'cod' && <p className="small muted">Payment: Cash on Delivery</p>}
+            </div>            
             {o.razorpay_payment_id && <p className="small muted">Payment reference: {o.razorpay_payment_id}</p>}
         </>
     );
@@ -308,7 +330,7 @@ function PackRow({ pack }) {
 
     return (
         <tr>
-            <td>{pack.size_kg} kg</td>
+            <td>{formatSize(pack.size_kg)}</td>
             <td>{pack.sku}</td>
             <td><input className="admin-input" type="number" min="0" step="0.01" value={price} placeholder="Not set" onChange={(e) => { setPrice(e.target.value); setState(''); }} aria-label={`Price for ${pack.sku}`} /></td>
             <td><input className="admin-input" type="number" min="0" step="1" value={stock} onChange={(e) => { setStock(e.target.value); setState(''); }} aria-label={`Stock for ${pack.sku}`} /></td>

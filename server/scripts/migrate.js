@@ -223,5 +223,23 @@ for (const [table, column, def] of sizeColumns) {
   }
 }
 
+/* ---- Coupons: all products or one product, and an optional pack size ---- */
+const [[cp]] = await pool.query(
+  `SELECT IS_NULLABLE AS n FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'special_coupons' AND COLUMN_NAME = 'product_id'`,
+);
+if (cp && cp.n === "NO") {
+  // empty (NULL) product = the coupon works on all products
+  await pool.query(
+    "ALTER TABLE special_coupons MODIFY COLUMN product_id INT UNSIGNED NULL",
+  );
+}
+if (!(await columnExists("special_coupons", "size_kg"))) {
+  // empty (NULL) size = the coupon works on all sizes of the product
+  await pool.query(
+    "ALTER TABLE special_coupons ADD COLUMN size_kg DECIMAL(8,3) NULL",
+  );
+}
+
 console.log("Migration finished");
 await pool.end();
