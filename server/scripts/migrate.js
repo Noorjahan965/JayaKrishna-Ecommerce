@@ -223,5 +223,33 @@ for (const [table, column, def] of sizeColumns) {
   }
 }
 
+/* ---- Per-package coupons ---- */
+if (!(await columnExists("special_coupons", "pack_id"))) {
+  await pool.query("ALTER TABLE special_coupons ADD COLUMN pack_id INT UNSIGNED NULL");
+}
+if (!(await columnExists("special_coupons", "is_active"))) {
+  await pool.query("ALTER TABLE special_coupons ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1");
+}
+if (!(await constraintExists("special_coupons", "fk_coupons_pack"))) {
+  await pool.query(
+    "ALTER TABLE special_coupons ADD CONSTRAINT fk_coupons_pack FOREIGN KEY (pack_id) REFERENCES product_packs(id) ON DELETE CASCADE",
+  );
+}
+// Package coupons leave state and dates empty (= any state, any date). Existing rows keep their values.
+for (const [col, type] of [
+  ["state_id", "INT UNSIGNED"],
+  ["start_date", "DATE"],
+  ["end_date", "DATE"],
+]) {
+  const [[c]] = await pool.query(
+    `SELECT IS_NULLABLE AS n FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'special_coupons' AND COLUMN_NAME = ?`,
+    [col],
+  );
+  if (c && c.n === "NO") {
+    await pool.query(`ALTER TABLE special_coupons MODIFY COLUMN ${col} ${type} NULL`);
+  }
+}
+
 console.log("Migration finished");
 await pool.end();

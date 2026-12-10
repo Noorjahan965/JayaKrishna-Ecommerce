@@ -2,7 +2,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { useAsync, useDocumentTitle } from '../hooks';
 import { ordersApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { formatPrice } from '../data/products';
+import { formatPrice, formatSize } from '../data/products';
 import { EmptyState, Loading, Notice, PageHero, Section } from '../components/ui';
 
 const STATUS = {
@@ -54,7 +54,7 @@ export default function Orders() {
                             <Progress status={o.status} />
                             <ul>
                                 {o.items.map((i, n) => (
-                                    <li key={n}>{i.product_name} · {i.size_kg} kg × {i.qty}: {formatPrice(i.line_total)}</li>
+                                    <li key={n}>{i.product_name} · {formatSize(i.size_kg)} × {i.qty}: {formatPrice(i.line_total)}</li>
                                 ))}
                             </ul>
                             <p><strong>Total {formatPrice(o.total)}</strong></p>

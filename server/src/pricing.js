@@ -80,24 +80,32 @@ export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
   const code = (couponCode || "").trim().toUpperCase();
   if (code) {
     const [[k]] = await db.query(
-      `SELECT id, code, product_id, discount_type, amount FROM special_coupons
-       WHERE code = ? AND state_id = ? AND ? BETWEEN start_date AND end_date`,
+      `SELECT id, code, product_id, pack_id, discount_type, amount FROM special_coupons
+       WHERE code = ? AND is_active = 1
+         AND (state_id IS NULL OR state_id = ?)
+         AND (start_date IS NULL OR ? BETWEEN start_date AND end_date)`,
       [code, state.id, today],
     );
     if (!k) {
       couponError = "This coupon is not valid for your state or today's date";
     } else {
-      const eligiblePaise = items
-        .filter((i) => i.product_id === k.product_id)
-        .reduce((n, i) => n + i.unitPaise * i.qty, 0);
+      // A package coupon works on its own package only. A product coupon works on all packs of its product.
+      const eligible = k.pack_id
+        ? items.filter((i) => i.pack_id === k.pack_id)
+        : items.filter((i) => i.product_id === k.product_id);
+      const eligiblePaise = eligible.reduce((n, i) => n + i.unitPaise * i.qty, 0);
+      const eligibleQty = eligible.reduce((n, i) => n + i.qty, 0);
       if (!eligiblePaise) {
         couponError = "This coupon does not apply to any item in your cart";
       } else {
         const amount = Number(k.amount);
+        // A package coupon takes the rupee amount off every unit of that package.
         const raw =
           k.discount_type === "percent"
             ? Math.round((eligiblePaise * amount) / 100)
-            : Math.round(amount * 100);
+            : k.pack_id
+              ? Math.round(amount * 100) * eligibleQty
+              : Math.round(amount * 100);
         discountPaise = Math.min(raw, eligiblePaise); // never more than the eligible items
         coupon = { code: k.code, discountType: k.discount_type, amount };
       }

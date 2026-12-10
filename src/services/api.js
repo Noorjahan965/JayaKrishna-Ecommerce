@@ -198,6 +198,10 @@ export const adminApi = {
     id
       ? http(`/api/admin/coupons/${id}`, { method: "PATCH", body })
       : http("/api/admin/coupons", { method: "POST", body }),
+  savePackageCoupon: (id, body) =>
+    id
+      ? http(`/api/admin/coupons/packages/${id}`, { method: "PATCH", body })
+      : http("/api/admin/coupons/packages", { method: "POST", body }),
   deleteCoupon: (id) =>
     http(`/api/admin/coupons/${id}`, { method: "DELETE" }),
   catalogOptions: () => 

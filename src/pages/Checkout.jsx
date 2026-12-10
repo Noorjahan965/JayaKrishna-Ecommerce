@@ -4,7 +4,7 @@ import { useAsync, useDocumentTitle } from '../hooks';
 import { ordersApi, productsApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { formatPrice } from '../data/products';
+import { formatPrice, formatSize } from '../data/products';
 import { Loading, Notice, PageHero, Section } from '../components/ui';
 
 function loadRazorpay() {
@@ -217,7 +217,7 @@ export default function Checkout() {
                                 <li key={r.slug + r.size}>
                                     <div>
                                         <strong>{r.product?.name || r.slug}</strong>
-                                        <span className="muted"> · {r.size} kg × {r.qty}</span>
+                                        <span className="muted"> · {formatSize(r.size)} × {r.qty}</span>
                                     </div>
                                     <span>{r.pack?.price != null ? formatPrice(r.pack.price * r.qty) : ''}</span>
                                 </li>

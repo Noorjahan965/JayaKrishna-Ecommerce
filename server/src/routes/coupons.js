@@ -30,16 +30,28 @@ const couponCreate = z.object({
   amount: z.number().gt(0).max(1000000),
 });
 
-const SELECT = `SELECT k.id, k.code, k.product_id, k.state_id, k.discount_type, k.amount,
+const SELECT = `SELECT k.id, k.code, k.product_id, k.pack_id, k.state_id, k.discount_type, k.amount, k.is_active,
   DATE_FORMAT(k.start_date, '%Y-%m-%d') AS start_date,
   DATE_FORMAT(k.end_date, '%Y-%m-%d') AS end_date,
   p.name AS product_name,
   s.code AS state_code, s.name AS state_name
   FROM special_coupons k
   JOIN products p ON p.id = k.product_id
-  JOIN states s ON s.id = k.state_id`;
+  LEFT JOIN states s ON s.id = k.state_id`;
 
-const tidy = (r) => ({ ...r, amount: Number(r.amount) });
+const tidy = (r) => ({ ...r, amount: Number(r.amount), is_active: !!r.is_active });
+
+// Per-package coupons: a rupee discount on one package. State and dates are left empty.
+const packageCreate = z.object({
+  pack_id: z.number().int().positive(),
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,30}$/),
+  amount: z.number().gt(0).max(1000000),
+});
+const packageUpdate = z.object({
+  code: packageCreate.shape.code.optional(),
+  amount: packageCreate.shape.amount.optional(),
+  is_active: z.boolean().optional(),
+});
 
 // Rules that need more than the field types. Returns an error text or null.
 function rules(d) {
@@ -121,6 +133,69 @@ router.patch("/:id", async (req, res, next) => {
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") return dup(res);
     if (err.code === "ER_NO_REFERENCED_ROW_2") return badRef(res);
+    next(err);
+  }
+});
+
+router.post("/packages", async (req, res, next) => {
+  try {
+    const parsed = packageCreate.safeParse(req.body);
+    if (!parsed.success) return bad(res);
+    const d = parsed.data;
+    const [[pack]] = await pool.query(
+      "SELECT id, product_id, price FROM product_packs WHERE id = ?",
+      [d.pack_id],
+    );
+    if (!pack) return badRef(res);
+    if (pack.price == null)
+      return res.status(400).json({ error: "Set a price for this package before adding a coupon" });
+    if (d.amount > Number(pack.price))
+      return res.status(400).json({ error: "The discount cannot be more than the package price" });
+    const [existing] = await pool.query(
+      "SELECT id FROM special_coupons WHERE pack_id = ?",
+      [pack.id],
+    );
+    if (existing.length)
+      return res.status(409).json({ error: "This package already has a coupon" });
+    const [r] = await pool.query(
+      `INSERT INTO special_coupons
+       (code, product_id, pack_id, state_id, start_date, end_date, discount_type, amount, is_active)
+       VALUES (?, ?, ?, NULL, NULL, NULL, 'fixed', ?, 1)`,
+      [d.code, pack.product_id, pack.id, d.amount],
+    );
+    res.status(201).json({ id: r.insertId });
+  } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") return dup(res);
+    next(err);
+  }
+});
+
+router.patch("/packages/:id", async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id) return bad(res);
+    const parsed = packageUpdate.safeParse(req.body);
+    if (!parsed.success) return bad(res);
+    const d = parsed.data;
+    // Inner join: only package coupons can be changed here.
+    const [[row]] = await pool.query(
+      `SELECT k.id, k.amount, p.price FROM special_coupons k
+       JOIN product_packs p ON p.id = k.pack_id WHERE k.id = ?`,
+      [id],
+    );
+    if (!row) return res.status(404).json({ error: "Coupon not found" });
+    const amount = d.amount ?? Number(row.amount);
+    if (row.price != null && amount > Number(row.price))
+      return res.status(400).json({ error: "The discount cannot be more than the package price" });
+    await pool.query(
+      `UPDATE special_coupons
+       SET code = COALESCE(?, code), amount = ?, is_active = COALESCE(?, is_active)
+       WHERE id = ?`,
+      [d.code ?? null, amount, d.is_active === undefined ? null : d.is_active ? 1 : 0, id],
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") return dup(res);
     next(err);
   }
 });
