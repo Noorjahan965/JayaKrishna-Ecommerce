@@ -17,16 +17,40 @@ export const sizeText = (kg) => {
   return g < 1000 ? `${g} g` : `${g / 1000} kg`;
 };
 
-// Works out items, discount and delivery options. All money is in paise (whole numbers).
+const NOT_APPLICABLE =
+  "This coupon is not applicable to this product or package size.";
+
+// Does this coupon cover this cart item? No product = all products. No size = all sizes of that product.
+const couponCovers = (k, item) =>
+  (k.product_id == null || item.product_id === k.product_id) &&
+  (k.size_kg == null ||
+    Math.round(item.size * 1000) === Math.round(Number(k.size_kg) * 1000));
+
+// Discount for ONE pack, in paise. Never more than the price of that pack.
+const perPackDiscountPaise = (k, unitPaise) => {
+  const raw =
+    k.discount_type === "percent"
+      ? Math.round((unitPaise * Number(k.amount)) / 100)
+      : Math.round(Number(k.amount) * 100);
+  return Math.min(raw, unitPaise);
+};
+
+// Works out items, coupons, discount and delivery options. All money is in paise (whole numbers).
 // `db` can be the pool or a connection.
-export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
+// Each coupon code applies to the packs it is assigned to. Each cart line takes the coupon that
+// gives it the biggest discount. The discount is per pack and is multiplied by the quantity.
+export async function computeQuote(db, { lines, stateId, rateId }) {
   const today = todayIST();
 
   // Combine duplicate lines.
   const merged = new Map();
   for (const l of lines) {
     const key = `${l.slug}:${l.size}`;
-    merged.set(key, { ...l, qty: (merged.get(key)?.qty || 0) + l.qty });
+    merged.set(key, {
+      ...l,
+      qty: (merged.get(key)?.qty || 0) + l.qty,
+      couponCode: merged.get(key)?.couponCode || l.couponCode,
+    });
   }
 
   // Items, with prices taken from the database only.
@@ -53,6 +77,8 @@ export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
       );
     items.push({
       ...r,
+      slug: l.slug,
+      requestedCoupon: (l.couponCode || "").trim().toUpperCase() || null,
       size: Number(r.size_kg),
       qty: l.qty,
       unitPaise: Math.round(Number(r.price) * 100),
@@ -73,42 +99,55 @@ export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
   );
   if (!state) throw new QuoteError(400, "Choose a valid state");
 
-  // Coupon: must match the code, the state and today's date, and apply only to its product.
-  let discountPaise = 0;
-  let coupon = null;
-  let couponError = null;
-  const code = (couponCode || "").trim().toUpperCase();
-  if (code) {
-    const [[k]] = await db.query(
+  // Coupons. A cart line can take one coupon, and only one assigned to that exact product and
+  // pack size, for this state and today. Each coupon is used on one line only. Checked here, on the
+  // server, every time a quote or an order is made. Client amounts and codes are never trusted.
+  // Only the codes the customer typed are looked up. Coupons the customer did not enter are never
+  // loaded, listed or returned, so a coupon's existence is not revealed.
+  const wanted = [...new Set(items.map((i) => i.requestedCoupon).filter(Boolean))];
+  let couponRows = [];
+  if (wanted.length) {
+    [couponRows] = await db.query(
       `SELECT id, code, product_id, size_kg, discount_type, amount FROM special_coupons
-       WHERE code = ? AND state_id = ? AND ? BETWEEN start_date AND end_date`,
-      [code, state.id, today],
+       WHERE code IN (?) AND state_id = ? AND ? BETWEEN start_date AND end_date`,
+      [wanted, state.id, today],
     );
-    if (!k) {
-      couponError = "This coupon is not valid for your state or today's date";
-    } else {
-    // No product = all products. No size = all sizes of that product.
-      const eligiblePaise = items
-        .filter(
-          (i) =>
-            (k.product_id == null || i.product_id === k.product_id) &&
-            (k.size_kg == null ||
-              Math.round(i.size * 1000) === Math.round(Number(k.size_kg) * 1000)),
-        )
-        .reduce((n, i) => n + i.unitPaise * i.qty, 0);
-      if (!eligiblePaise) {
-        couponError = "This coupon does not apply to any item in your cart";
-      } else {
-        const amount = Number(k.amount);
-        const raw =
-          k.discount_type === "percent"
-            ? Math.round((eligiblePaise * amount) / 100)
-            : Math.round(amount * 100);
-        discountPaise = Math.min(raw, eligiblePaise); // never more than the eligible items
-        coupon = { code: k.code, discountType: k.discount_type, amount };
-      }
-    }
   }
+  const coupons = couponRows.map((k) => ({ ...k, amount: Number(k.amount) }));
+  const couponErrors = [];
+  const usedCodes = new Set();
+  for (const item of items) {
+    item.couponCode = null;
+    item.discountPerPackPaise = 0;
+    item.discountPaise = 0;
+    if (!item.requestedCoupon) continue;
+
+    const requested = item.requestedCoupon;
+    const k = coupons.find((c) => c.code === requested);
+    let message = null;
+    if (!k) message = "This coupon is not valid for your state or today's date";
+    else if (!couponCovers(k, item)) message = NOT_APPLICABLE;
+    else if (usedCodes.has(k.code))
+      message = "This coupon is already used on another item in your cart";
+    if (message) {
+      couponErrors.push({ code: requested, slug: item.slug, size: item.size, message });
+      continue;
+    }
+    usedCodes.add(k.code);
+    item.couponCode = k.code;
+    item.discountPerPackPaise = perPackDiscountPaise(k, item.unitPaise);
+    item.discountPaise = item.discountPerPackPaise * item.qty;
+  }
+  const appliedCoupons = items
+    .filter((i) => i.couponCode)
+    .map((i) => ({
+      code: i.couponCode,
+      slug: i.slug,
+      size: i.size,
+      discountPerPackPaise: i.discountPerPackPaise,
+      discountPaise: i.discountPaise,
+    }));
+  const discountPaise = items.reduce((n, i) => n + i.discountPaise, 0);
 
   // Delivery options for this state, active today.
   const [rateRows] = await db.query(
@@ -149,8 +188,8 @@ export async function computeQuote(db, { lines, stateId, couponCode, rateId }) {
     weightKg,
     subtotalPaise,
     discountPaise,
-    coupon,
-    couponError,
+    coupons: appliedCoupons,
+    couponErrors,
     serviceable: options.length > 0,
     options,
     selected,

@@ -206,6 +206,19 @@ for (const [name, def] of orderColumns) {
   }
 }
 
+/* ---- Coupons per product line: each pack line keeps its own coupon and discount ---- */
+const itemColumns = [
+  ["coupon_code", "VARCHAR(30) NULL"],
+  ["discount", "DECIMAL(10,2) NOT NULL DEFAULT 0"],
+];
+for (const [name, def] of itemColumns) {
+  if (!(await columnExists("order_items", name))) {
+    await pool.query(`ALTER TABLE order_items ADD COLUMN ${name} ${def}`);
+  }
+}
+// An order can use several coupon codes now, stored together as "CODE1, CODE2".
+await pool.query("ALTER TABLE orders MODIFY COLUMN coupon_code VARCHAR(400) NULL");
+
 /* ---- Pack sizes as decimals, so 500 g and 250 g can be stored (0.5 and 0.25 kg) ---- */
 const sizeColumns = [
   ["product_packs", "size_kg", "DECIMAL(8,3) NOT NULL"],
