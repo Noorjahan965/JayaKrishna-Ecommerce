@@ -310,7 +310,7 @@ export default function Checkout() {
                     </div>
 
                     <h3 style={sectionTitle}>Bill summary</h3>
-                    <div style={{ maxWidth: 420, marginLeft: 'auto' }}>
+                    <div style={{ maxWidth: 420, marginRight: 'auto' }}>
                         <div style={totalRow}><span>Subtotal</span><span>{formatPrice(quote ? quote.subtotalPaise / 100 : itemsTotal)}</span></div>
                         <div style={totalRow}><span>Total coupon discounts</span><span>{quote ? `− ${formatPrice(quote.discountPaise / 100)}` : '—'}</span></div>
                         <div style={totalRow}><span>Delivery charges</span><span>{selected ? formatPrice(selected.chargePaise / 100) : '—'}</span></div>
@@ -321,7 +321,7 @@ export default function Checkout() {
                         {grandPaise === null && <p className="small muted" style={{ marginTop: 8 }}>Choose your state and a delivery option to see the final total.</p>}
                     </div>
 
-                    <div style={{ maxWidth: 420, marginLeft: 'auto', marginTop: 16 }}>
+                    <div style={{ maxWidth: 420, marginRight: 'auto', marginTop: 16 }}>
                         {couponBad && <Notice kind="error">Remove the coupon marked in the product table to place your order.</Notice>}
                         {err && <Notice kind="error">{err}</Notice>}
                         <button className="btn btn-primary" style={{ width: '100%' }} disabled={busy || !canPlace}>
