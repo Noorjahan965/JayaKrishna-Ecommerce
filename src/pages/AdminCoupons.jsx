@@ -235,6 +235,14 @@ export function AdminCoupons() {
   const { data: products } = useAsync(adminApi.catalogProducts);
   const { data: states } = useAsync(adminApi.states);
   const { data, error } = useAsync(adminApi.coupons, [tick]);
+  const [order, setOrder] = useState("recent");
+  const sorted = data
+    ? [...data].sort((a, b) => {
+        const diff =
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+        return order === "recent" ? -diff : diff;
+      })
+    : data;
 
   const ready = products && states;
   const saved = () => {
@@ -288,6 +296,20 @@ export function AdminCoupons() {
           Use the button above to add one.
         </EmptyState>
       ) : (
+        <>
+          <p>
+            <label>
+              Sort by{" "}
+              <select
+                className="admin-input"
+                value={order}
+                onChange={(e) => setOrder(e.target.value)}
+              >
+                <option value="recent">Recent</option>
+                <option value="old">Old</option>
+              </select>
+            </label>
+          </p>
         <div className="table-wrap">
           <table className="spec-table">
             <thead>
@@ -295,22 +317,23 @@ export function AdminCoupons() {
                 <th>Code</th>
                 <th>Product</th>
                 <th>State</th>
+                <th>Pack size</th>
                 <th>Discount</th>
                 <th>Period</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {data.map((r) => (
+              {sorted.map((r) => (
                 <tr key={r.id}>
                   <td>
                     <strong>{r.code}</strong>
                   </td>
                   <td>
                     {r.product_name || "All products"}
-                    {r.size_kg != null && ` · ${formatSize(r.size_kg)}`}
-                  </td>                  
+                  </td>
                   <td>{r.state_name}</td>
+                  <td>{r.size_kg != null ? formatSize(r.size_kg) : "—"}</td>
                   <td>
                     {r.discount_type === "percent"
                       ? `${r.amount}%`
@@ -341,6 +364,7 @@ export function AdminCoupons() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </>
   );
