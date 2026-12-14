@@ -36,7 +36,7 @@ const couponCreate = z.object({
   size_kg: d.product_id ? (d.size_kg ?? null) : null,
 }));
 
-const SELECT = `SELECT k.id, k.code, k.product_id, k.size_kg, k.state_id, k.discount_type, k.amount,
+const SELECT = `SELECT k.id, k.code, k.product_id, k.size_kg, k.state_id, k.discount_type, k.amount, k.created_at,
   DATE_FORMAT(k.start_date, '%Y-%m-%d') AS start_date,
   DATE_FORMAT(k.end_date, '%Y-%m-%d') AS end_date,
   p.name AS product_name,
