@@ -14,12 +14,12 @@ const quoteSchema = z.object({
         slug: z.string().max(120),
         size: z.number().positive().max(1000),
         qty: z.number().int().min(1).max(1000),
+        couponCode: z.string().trim().max(30).optional(),
       }),
     )
     .min(1)
     .max(50),
   stateId: z.number().int().positive(),
-  couponCode: z.string().trim().max(30).optional(),
   rateId: z.number().int().positive().optional(),
 });
 
@@ -35,8 +35,20 @@ router.post("/", async (req, res, next) => {
       weightKg: q.weightKg,
       subtotalPaise: q.subtotalPaise,
       discountPaise: q.discountPaise,
-      coupon: q.coupon,
-      couponError: q.couponError,
+      coupons: q.coupons,
+      couponErrors: q.couponErrors,
+      items: q.items.map((i) => ({
+        slug: i.slug,
+        size: i.size,
+        name: i.name,
+        qty: i.qty,
+        unitPaise: i.unitPaise,
+        subtotalPaise: i.unitPaise * i.qty,
+        couponCode: i.couponCode,
+        discountPerPackPaise: i.discountPerPackPaise,
+        discountPaise: i.discountPaise,
+        finalPaise: i.unitPaise * i.qty - i.discountPaise,
+      })),
       serviceable: q.serviceable,
       options: q.options.map((o) => ({
         rateId: o.rateId,

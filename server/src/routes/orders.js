@@ -29,6 +29,7 @@ const orderSchema = z.object({
         slug: z.string().max(120),
         size: z.number().positive().max(1000),
         qty: z.number().int().min(1).max(1000),
+        couponCode: z.string().trim().max(30).optional(),
       }),
     )
     .min(1)
@@ -45,7 +46,6 @@ const orderSchema = z.object({
     pincode: z.string().trim(),
   }),
   stateId: z.number().int().positive(),
-  couponCode: z.string().trim().max(30).optional(),
   rateId: z.number().int().positive(),
   paymentMethod: z.enum(["online", "cod"]).default("online"),
 });
@@ -113,7 +113,12 @@ async function notifyCompany(orderId, address, items, totals) {
   }
   try {
     const itemLines = items
-      .map((i) => `- ${i.name} ${sizeText(i.size)} x ${i.qty} = Rs ${(i.unitPaise * i.qty) / 100}`)
+      .map((i) => {
+        const line = `- ${i.name} ${sizeText(i.size)} x ${i.qty} = Rs ${(i.unitPaise * i.qty) / 100}`;
+        return i.discountPaise
+          ? `${line} (coupon ${i.couponCode}: -Rs ${i.discountPaise / 100})`
+          : line;
+      })
       .join("\n");
     const text = [
       `New order #${orderId} (Cash on Delivery)`,
@@ -176,14 +181,13 @@ router.post("/", async (req, res, next) => {
     return res
       .status(400)
       .json({ error: "Please check your cart and delivery details" });
-  const { lines, address, stateId, couponCode, rateId, paymentMethod } =
-    parsed.data;
+  const { lines, address, stateId, rateId, paymentMethod } = parsed.data;
 
   const conn = await pool.getConnection();
   try {
     let q;
     try {
-      q = await computeQuote(conn, { lines, stateId, couponCode, rateId });
+      q = await computeQuote(conn, { lines, stateId, rateId });
     } catch (err) {
       if (err instanceof QuoteError)
         return res.status(err.status).json({ error: err.message });
@@ -197,11 +201,14 @@ router.post("/", async (req, res, next) => {
       return res
         .status(400)
         .json({ error: "Please choose a delivery option" });
-    if (couponCode && q.couponError)
-      return res.status(400).json({ error: q.couponError });
+    if (q.couponErrors.length)
+      return res.status(400).json({
+        error: q.couponErrors.map((e) => e.message).join(" "),
+      });
 
     // All money is in paise (whole numbers) so rupee amounts never pick up rounding errors.
     const { items, subtotalPaise, discountPaise, shippingPaise, totalPaise } = q;
+    const couponCodeText = q.coupons.map((c) => c.code).join(", ") || null;
     const fullAddress = { ...address, state: q.state.name };
 
     await conn.beginTransaction();
@@ -217,7 +224,7 @@ router.post("/", async (req, res, next) => {
         discountPaise / 100,
         shippingPaise / 100,
         totalPaise / 100,
-        q.coupon ? q.coupon.code : null,
+        couponCodeText,
         q.state.id,
         q.selected.deliveryId,
         q.selected.courierId,
@@ -234,8 +241,9 @@ router.post("/", async (req, res, next) => {
     );
     for (const i of items) {
       await conn.query(
-        `INSERT INTO order_items (order_id, pack_id, product_name, size_kg, sku, unit_price, qty, line_total)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO order_items (order_id, pack_id, product_name, size_kg, sku, unit_price, qty, line_total,
+           coupon_code, discount)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           o.insertId,
           i.pack_id,
@@ -245,6 +253,8 @@ router.post("/", async (req, res, next) => {
           i.unitPaise / 100,
           i.qty,
           (i.unitPaise * i.qty) / 100,
+          i.couponCode,
+          i.discountPaise / 100,
         ],
       );
     }
@@ -257,7 +267,7 @@ router.post("/", async (req, res, next) => {
         discountPaise,
         shippingPaise,
         totalPaise,
-        couponCode: q.coupon ? q.coupon.code : "",
+        couponCode: couponCodeText || "",
         delivery: `${q.selected.courierName}, ${q.selected.deliveryType}, ${sizeText(q.weightKg)}`,
       });
       return res
