@@ -14,6 +14,7 @@ import courierRoutes from './routes/couriers.js';
 import deliveryRoutes from './routes/deliveries.js';
 import deliveryRateRoutes from './routes/deliveryRates.js';
 import couponRoutes from './routes/coupons.js';
+import pincodeRoutes from './routes/pincodes.js';
 import quoteRoutes from './routes/quote.js';
 import { careersPublic, careersAdmin } from './routes/careers.js';
 
@@ -37,6 +38,7 @@ app.use('/api/admin/couriers', courierRoutes);
 app.use('/api/admin/deliveries', deliveryRoutes);
 app.use('/api/admin/delivery-rates', deliveryRateRoutes);
 app.use('/api/admin/coupons', couponRoutes);
+app.use('/api/admin/pincodes', pincodeRoutes);
 app.use('/api/careers', careersPublic);
 app.use('/api/admin/careers', careersAdmin);
 

@@ -50,6 +50,8 @@ export default function Checkout() {
     const [err, setErr] = useState(null);
     const [doneId, setDoneId] = useState(null);
     const [method, setMethod] = useState('cod');
+    const [pinMsg, setPinMsg] = useState(null);
+    const [pinOk, setPinOk] = useState(false);
     const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
     const userId = user?.id;
@@ -84,6 +86,21 @@ export default function Checkout() {
         });
     }, [lines]);
 
+    // Checks the PIN code (first three digits) against the areas we deliver to.
+    useEffect(() => {
+        const pin = form.pincode.trim();
+        setPinOk(false);
+        if (!pin) { setPinMsg(null); return; }
+        if (!/^[0-9]{6}$/.test(pin)) { setPinMsg('Enter a 6-digit PIN code'); return; }
+        if (!stateId) { setPinMsg(null); return; }
+        let cancelled = false;
+        ordersApi
+            .pincodeCheck(stateId, pin)
+            .then((r) => { if (cancelled) return; setPinOk(r.ok); setPinMsg(r.ok ? null : r.message); })
+            .catch((x) => { if (!cancelled) setPinMsg(x.message); });
+        return () => { cancelled = true; };
+    }, [form.pincode, stateId]);
+
     if (!ready || loading) return <Section><Loading /></Section>;
     if (!user) return <Navigate to="/login" replace state={{ from: '/checkout' }} />;
     if (doneId) {
@@ -107,7 +124,7 @@ export default function Checkout() {
     const selected = quote?.options.find((o) => o.rateId === rateId) || null;
     const grandPaise = quote && selected ? quote.subtotalPaise - quote.discountPaise + selected.chargePaise : null;
     const couponBad = (quote?.couponErrors?.length || 0) > 0;
-    const canPlace = method === 'cod' && !!stateId && !!quote?.serviceable && !!selected && !quoting && !couponBad;
+    const canPlace = method === 'cod' && !!stateId && pinOk && !!quote?.serviceable && !!selected && !quoting && !couponBad;
     // The server's breakdown for one cart line, and any coupon error on it.
     const quoteItem = (l) => (quote?.items || []).find((i) => i.slug === l.slug && sameSize(i.size, l.size));
     const lineError = (l) => (quote?.couponErrors || []).find((e) => e.slug === l.slug && sameSize(e.size, l.size));
@@ -200,7 +217,8 @@ export default function Checkout() {
                                 {(states || []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                             </select>
                         </label>
-                        <label><span>PIN code</span><input required inputMode="numeric" value={form.pincode} onChange={set('pincode')} autoComplete="postal-code" /></label>
+                        <label><span>PIN code</span><input required inputMode="numeric" maxLength={6} value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, '') })} autoComplete="postal-code" /></label>
+                        {pinMsg && <div className="full"><Notice kind="error">{pinMsg}</Notice></div>}
                     </div>
 
                     <h3 style={sectionTitle}>Products</h3>
