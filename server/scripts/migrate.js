@@ -254,5 +254,15 @@ if (!(await columnExists("special_coupons", "size_kg"))) {
   );
 }
 
+/* ---- Pincode prefixes: the first three digits of the pincodes we deliver to ---- */
+await pool.query(`CREATE TABLE IF NOT EXISTS pincode_prefixes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  prefix CHAR(3) NOT NULL UNIQUE,
+  state_id INT UNSIGNED NOT NULL,
+  area VARCHAR(100) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_pincodes_state FOREIGN KEY (state_id) REFERENCES states(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
 console.log("Migration finished");
 await pool.end();

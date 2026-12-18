@@ -112,6 +112,8 @@ export const ordersApi = {
   mockPay: (id) => http(`/api/orders/${id}/mock-pay`, { method: "POST" }),
   mine: () => http("/api/orders"),
   states: () => http("/api/orders/states"),
+  pincodeCheck: (stateId, pincode) =>
+    http(`/api/orders/pincode-check?${new URLSearchParams({ stateId, pincode })}`),
   quote: (body) => http("/api/quote", { method: "POST", body }),
 };
 
@@ -200,6 +202,13 @@ export const adminApi = {
       : http("/api/admin/coupons", { method: "POST", body }),
   deleteCoupon: (id) =>
     http(`/api/admin/coupons/${id}`, { method: "DELETE" }),
+  pincodes: () => http("/api/admin/pincodes"),
+  savePincode: (id, body) =>
+    id
+      ? http(`/api/admin/pincodes/${id}`, { method: "PATCH", body })
+      : http("/api/admin/pincodes", { method: "POST", body }),
+  deletePincode: (id) =>
+    http(`/api/admin/pincodes/${id}`, { method: "DELETE" }),
   catalogOptions: () => 
 	http("/api/admin/catalog/options"),
   catalogProducts: () => 

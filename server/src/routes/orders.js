@@ -43,7 +43,7 @@ const orderSchema = z.object({
     line1: z.string().trim().min(3).max(200),
     line2: z.string().trim().max(200).optional(),
     city: z.string().trim().min(2).max(100),
-    pincode: z.string().trim(),
+    pincode: z.string().trim().regex(/^[0-9]{6}$/),
   }),
   stateId: z.number().int().positive(),
   rateId: z.number().int().positive(),
@@ -161,6 +161,32 @@ async function notifyCompany(orderId, address, items, totals) {
   }
 }
 
+// Returns an error text if we do not deliver to this pincode, or null if we do.
+// Only the first three digits are checked, and they must belong to the chosen state.
+async function pincodeProblem(db, stateId, pincode) {
+  if (!/^[0-9]{6}$/.test(pincode)) return "Enter a 6-digit PIN code";
+  const [[row]] = await db.query(
+    "SELECT state_id FROM pincode_prefixes WHERE prefix = ?",
+    [pincode.slice(0, 3)],
+  );
+  if (!row || row.state_id !== stateId)
+    return "Sorry, we do not deliver to this PIN code area yet";
+  return null;
+}
+
+// Checkout calls this to warn the customer before they place the order.
+router.get("/pincode-check", async (req, res, next) => {
+  try {
+    const stateId = parseInt(req.query.stateId, 10);
+    const pincode = String(req.query.pincode || "").trim();
+    if (!stateId) return res.status(400).json({ error: "Choose a valid state" });
+    const problem = await pincodeProblem(pool, stateId, pincode);
+    res.json({ ok: !problem, message: problem });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // The states a customer can choose at checkout.
 router.get("/states", async (_req, res, next) => {
   try {
@@ -185,6 +211,8 @@ router.post("/", async (req, res, next) => {
 
   const conn = await pool.getConnection();
   try {
+    const pinProblem = await pincodeProblem(conn, stateId, address.pincode);
+    if (pinProblem) return res.status(400).json({ error: pinProblem });
     let q;
     try {
       q = await computeQuote(conn, { lines, stateId, rateId });

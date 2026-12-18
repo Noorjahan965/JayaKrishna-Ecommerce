@@ -24,6 +24,7 @@ import { AdminCouriers } from './pages/AdminCouriers';
 import { AdminDeliveries } from './pages/AdminDeliveries';
 import { AdminDeliveryRates } from './pages/AdminDeliveryRates';
 import { AdminCoupons } from './pages/AdminCoupons';
+import { AdminPincodes } from './pages/AdminPincodes';
 
 createRoot(document.getElementById('root')).render(
 	<React.StrictMode>
@@ -70,6 +71,7 @@ createRoot(document.getElementById('root')).render(
 								<Route path="deliveries" element={<AdminDeliveries />} />
 								<Route path="delivery-rates" element={<AdminDeliveryRates />} />
 								<Route path="coupons" element={<AdminCoupons />} />
+								<Route path="pincodes" element={<AdminPincodes />} />
 							</Route>
 							<Route path="*" element={<NotFound />} />
 						</Route>
